@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: rcms-rental-car
+    runtime: rust
+    plan: free
+    region: singapore
+    branch: render-deploy
+    buildCommand: cargo build --release --locked --jobs 2 --manifest-path backend/Cargo.toml
+    startCommand: ./backend/target/release/rcms-backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: RUSTUP_TOOLCHAIN
+        value: 1.100.0
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: rcms_db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SEED_DEMO_DATA
+        value: "false"

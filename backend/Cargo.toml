@@ -1,0 +1,24 @@
+[package]
+name = "rcms-backend"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+mongodb = "3.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = "0.3"
+argon2 = "0.5"
+password-hash = { version = "0.5", features = ["std"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

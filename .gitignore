@@ -1,0 +1,43 @@
+# Private local configuration; publish templates only.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Rust build output. Keep backend/src, Cargo.toml and Cargo.lock.
+/target/
+/backend/target/
+**/*.rs.bk
+
+# Generated exports include database records and recovered account passwords.
+/output/
+/tests/evidence/
+/backups/
+/db-backups/
+# Private account notes kept alongside course documents.
+/docs-web/New Text Document.txt
+*.dump
+*.bson
+*.archive
+
+# Local tooling and editor state.
+/.agents/
+/.vscode/
+/.idea/
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Temporary files and runtime logs.
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

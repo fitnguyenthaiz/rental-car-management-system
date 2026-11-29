@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1c1c1c" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Thanh toán - RCMS</title>
+  <link rel="icon" type="image/png" href="/assets/images/rcms-favicon.png" />
+  <link rel="stylesheet" href="/css/tokens.css?v=12" />
+  <link rel="stylesheet" href="/css/layout.css?v=12" />
+  <link rel="stylesheet" href="/css/components.css?v=12" />
+  <link rel="stylesheet" href="/css/payment.css?v=12" />
+</head>
+<body class="page-payment">
+  <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
+  <header class="site-header-wrap">
+    <nav class="site-navbar" aria-label="Điều hướng chính">
+      <a href="/" class="brand-mark"><img src="/assets/images/rcms-logo-transparent.png" alt="" width="42" height="36" /><span class="brand-text"><strong translate="no">RCMS</strong></span></a>
+      <div class="payment-nav-links"><a href="/">Trang chủ</a><a href="/dashboard" id="payment-dashboard-link">Tài khoản</a></div>
+    </nav>
+  </header>
+  <main id="main-content" class="payment-main" tabindex="-1">
+    <div id="payment-root" aria-busy="true"><section class="card payment-empty"><h1>Thanh toán</h1><p role="status">Đang tải thông tin thanh toán…</p></section></div>
+  </main>
+  <footer class="site-footer"><div class="container"><strong translate="no">RCMS</strong><p>Chuyển khoản ngân hàng - Đối soát thủ công</p></div></footer>
+  <div id="payment-toast" class="toast-root" role="status" aria-live="polite"></div>
+  <script type="module" src="/js/payment.js?v=12"></script>
+</body>
+</html>

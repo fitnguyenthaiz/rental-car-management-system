@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản trị Hệ thống - RCMS</title>
+  <link rel="icon" type="image/png" href="/assets/images/rcms-favicon.png?v=10" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css?v=10" />
+  <link rel="stylesheet" href="/css/layout.css?v=10" />
+  <link rel="stylesheet" href="/css/components.css?v=10" />
+  <link rel="stylesheet" href="/css/pages.css?v=10" />
+</head>
+
+<body data-page="dashboard" data-portal="admin">
+  <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
+
+  <header class="site-header-wrap">
+    <nav class="site-navbar" aria-label="Điều hướng chính">
+      <div class="nav-left">
+        <a href="/" class="brand-mark" data-nav="home">
+          <img src="/assets/images/rcms-logo-transparent.png?v=10" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+          <span class="brand-text">
+            <strong>RCMS</strong>
+          </span>
+        </a>
+
+        <div id="nav-links" class="nav-links" aria-label="Phân khu ứng dụng">
+          <a href="/" class="nav-link" data-route="home">Trang chủ</a>
+          <a href="/dashboard/admin" class="nav-link is-active" id="nav-link-dashboard" data-route="dashboard">Bảng điều
+            khiển</a>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <div id="nav-user-pill" class="nav-user-pill" hidden>
+          <span class="nav-user-role-dot" aria-hidden="true"></span>
+          <span id="nav-user-label">Admin</span>
+        </div>
+
+        <button type="button" id="btn-notifications" class="nav-icon-btn" aria-label="Mở hộp thông báo hệ thống"
+          aria-haspopup="dialog" hidden>
+          <span id="bell-icon-slot" aria-hidden="true"></span>
+          <span id="notif-badge" class="notif-badge" hidden>0</span>
+        </button>
+
+        <button type="button" id="nav-hamburger" class="nav-hamburger" aria-label="Mở menu điều hướng"
+          aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </nav>
+
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" hidden>
+      <div class="mobile-nav-links" id="mobile-nav-links"></div>
+      <div class="mobile-nav-actions" id="mobile-nav-actions"></div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="app-root">
+      <div id="admin-dashboard-shell">
+        <div class="container admin-workspace-bar">
+          <div class="card card-compact admin-workspace-card">
+            <div>
+              <strong class="admin-workspace-title">Không gian làm việc Quản trị viên (Admin)</strong>
+              <div class="field-hint">Chuyển nhanh giữa quản lý tài khoản hệ thống và bàn điều hành nghiệp vụ.</div>
+            </div>
+            <div class="filter-bar">
+              <button type="button" class="chip-btn is-active" data-admin-switch="admin">
+                Quản trị tài khoản &amp; hệ thống
+              </button>
+              <button type="button" class="chip-btn" data-admin-switch="ops">
+                Bàn điều hành
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="container">
+          <section class="page-section admin-page-section">
+            <div class="container admin-page-container">
+              <div class="section-head section-head--flush">
+                <div>
+                  <h2>Quản trị Tài khoản &amp; Hệ thống</h2>
+                  <p class="section-sub">Quản lý tài khoản đa cấp (Admin, Quản lý, Nhân viên, Bộ phận kỹ thuật, Tài xế
+                    dùng @rcms.com; Khách hàng dùng @gmail.com).</p>
+                </div>
+                <div class="action-group-wrap">
+                  <div class="filter-bar">
+                    <button type="button" class="chip-btn is-active" data-adm-tab="users">Quản lý tài khoản</button>
+                    <button type="button" class="chip-btn" data-adm-tab="erd">Sơ đồ quan hệ CSDL (ERD)</button>
+                    <button type="button" class="chip-btn" data-adm-tab="revenue">Doanh thu theo năm</button>
+                    <button type="button" class="chip-btn" data-adm-tab="settings">
+                      <span data-icon-slot="settings"></span> Cài đặt tài khoản
+                    </button>
+                  </div>
+                  <div id="adm-users-actions" class="action-group-wrap">
+                    <button type="button" class="btn btn-primary btn-sm" id="adm-new-user">
+                      <span data-icon-slot="plus"></span> Tạo tài khoản mới
+                    </button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" id="adm-reseed">Khôi phục dữ liệu
+                      mẫu</button>
+                  </div>
+                  <div id="adm-erd-actions" class="action-group-wrap" hidden>
+                    <button type="button" class="btn btn-outline btn-sm" id="adm-reload-erd">
+                      <span data-icon-slot="refresh"></span> Làm mới sơ đồ
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="adm-panel-users" data-admin-panel="users" class="card">
+                <div class="card-header">
+                  <h3>Danh sách tài khoản (<span id="adm-users-count">17</span>)</h3>
+                  <span class="badge badge-vip">Cơ sở dữ liệu RCMS</span>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Họ tên</th>
+                        <th>Email</th>
+                        <th>Vai trò</th>
+                        <th>Liên kết hồ sơ</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody id="adm-users-tbody"></tbody>
+                  </table>
+                </div>
+                <div id="adm-users-pagination"></div>
+              </div>
+
+              <div id="adm-panel-erd" data-admin-panel="erd" hidden></div>
+
+              <div id="adm-panel-revenue" data-admin-panel="revenue" hidden></div>
+
+              <div id="adm-panel-settings" data-admin-panel="settings" hidden>
+                <div class="card" id="account-settings-card">
+                  <div class="card-header">
+                    <div>
+                      <h2 class="account-heading-row"><span data-icon-slot="settings-lg"></span> Cài đặt tài khoản</h2>
+                      <p class="card-muted-desc" id="acc-user-subtitle">Quản trị viên · admin@rcms.com</p>
+                    </div>
+                  </div>
+
+                  <div class="account-settings-grid">
+                    <div class="summary-box account-panel-box">
+                      <h3 class="account-subhead">Đổi mật khẩu tài khoản</h3>
+                      <form id="account-change-pw-form" class="form-grid" novalidate>
+                        <div class="field field-span-2">
+                          <label for="acc-old-pw">Mật khẩu cũ</label>
+                          <div class="input-with-eye">
+                            <input id="acc-old-pw" type="password" class="input" placeholder="Nhập mật khẩu hiện tại"
+                              autocomplete="current-password" required  name="acc-old-pw"/>
+                            <button type="button" class="cccd-eye-btn" data-acc-pw-toggle="acc-old-pw"
+                              aria-label="Hiện mật khẩu" aria-pressed="false"></button>
+                          </div>
+                        </div>
+
+                        <div class="field field-span-2">
+                          <label for="acc-new-pw">Mật khẩu mới</label>
+                          <div class="input-with-eye">
+                            <input id="acc-new-pw" type="password" class="input" minlength="6"
+                              placeholder="Tối thiểu 6 ký tự" autocomplete="new-password" required  name="acc-new-pw"/>
+                            <button type="button" class="cccd-eye-btn" data-acc-pw-toggle="acc-new-pw"
+                              aria-label="Hiện mật khẩu" aria-pressed="false"></button>
+                          </div>
+                        </div>
+
+                        <div class="field field-span-2">
+                          <label for="acc-confirm-pw">Xác nhận lại mật khẩu mới</label>
+                          <div class="input-with-eye">
+                            <input id="acc-confirm-pw" type="password" class="input" minlength="6"
+                              placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" required  name="acc-confirm-pw"/>
+                            <button type="button" class="cccd-eye-btn" data-acc-pw-toggle="acc-confirm-pw"
+                              aria-label="Hiện mật khẩu" aria-pressed="false"></button>
+                          </div>
+                        </div>
+
+                        <div class="field field-span-2 form-actions-end">
+                          <button type="submit" class="btn btn-primary btn-sm" id="btn-acc-save-pw">Cập nhật mật
+                            khẩu</button>
+                        </div>
+                      </form>
+                    </div>
+
+                    <div class="summary-box account-panel-box--between">
+                      <div class="account-session-stack">
+                        <h3 class="account-subhead">Phiên đăng nhập &amp; Đăng xuất</h3>
+                        <div class="summary-row"><span>Họ tên</span><strong id="acc-user-name">-</strong></div>
+                        <div class="summary-row"><span>Email</span><span id="acc-user-email">-</span></div>
+                        <div class="summary-row"><span>Vai trò</span><span class="badge badge-info"
+                            id="acc-user-role">Quản trị viên</span></div>
+                      </div>
+
+                      <div class="account-logout-wrap">
+                        <button type="button" class="btn btn-danger-outline btn-block" id="btn-account-logout">
+                          Đăng xuất tài khoản
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-grid">
+        <div class="footer-brand-col">
+          <a href="/" class="brand-mark">
+            <img src="/assets/images/rcms-logo-transparent.png?v=10" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+            <span class="brand-text">
+              <strong>RCMS</strong>
+            </span>
+          </a>
+          <p class="footer-desc">
+            Dịch vụ cho thuê xe ô tô tự lái và có tài xế tại TP.HCM, hỗ trợ nhận trả xe linh hoạt ngay tại bãi đỗ trung
+            tâm.
+          </p>
+          <div class="footer-socials" aria-label="Kênh liên hệ">
+            <a href="https://facebook.com" target="_blank" rel="noopener" class="social-pill">Facebook</a>
+            <a href="https://zalo.me" target="_blank" rel="noopener" class="social-pill">Zalo OA</a>
+            <a href="mailto:lienhe@rcms.com" class="social-pill">Email</a>
+            <a href="tel:19006868" class="social-pill">Hotline</a>
+            <a href="/#parking-section" class="social-pill">Bản đồ bãi</a>
+          </div>
+        </div>
+
+        <div class="footer-cards-grid">
+          <div class="footer-dark-card">
+            <h3>Liên hệ &amp; Hoạt động 24/7</h3>
+            <ul class="footer-contact-list">
+              <li><strong>Hotline:</strong> 1900 6868 - 0903 686 899</li>
+              <li><strong>Email:</strong> lienhe@rcms.com</li>
+              <li><strong>Địa chỉ:</strong> 248 Điện Biên Phủ, Phường Bình Thạnh, TP.HCM</li>
+              <li><strong>Giờ hoạt động:</strong> Phục vụ 24/7</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 RCMS. Bảo lưu mọi quyền.</span>
+        <span>Hỗ trợ đặt xe &amp; chăm sóc khách hàng 24/7</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="drawer-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="/js/smooth-scroll.js?v=10"></script>
+  <script type="module" src="/js/app.js?v=10"></script>
+</body>
+
+</html>

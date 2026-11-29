@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng ký Khách hàng - RCMS</title>
+  <link rel="icon" type="image/png" href="/assets/images/rcms-favicon.png?v=9" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css?v=10" />
+  <link rel="stylesheet" href="/css/layout.css?v=10" />
+  <link rel="stylesheet" href="/css/components.css?v=10" />
+  <link rel="stylesheet" href="/css/pages.css?v=10" />
+</head>
+
+<body data-page="signup">
+  <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
+
+  <header class="site-header-wrap">
+    <nav class="site-navbar" aria-label="Điều hướng chính">
+      <div class="nav-left">
+        <a href="/" class="brand-mark">
+          <img src="/assets/images/rcms-logo-transparent.png?v=9" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+          <span class="brand-text">
+            <strong>RCMS</strong>
+          </span>
+        </a>
+
+        <div id="nav-links" class="nav-links">
+          <a href="/" class="nav-link">Trang chủ</a>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <a href="/login" class="nav-auth-btn">Đăng nhập</a>
+        <a href="/signup" class="nav-auth-btn nav-auth-btn--accent">Đăng ký</a>
+
+        <button type="button" id="nav-hamburger" class="nav-hamburger" aria-label="Mở menu điều hướng"
+          aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </nav>
+
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" hidden>
+      <div class="mobile-nav-links">
+        <a href="/" class="nav-link">Trang chủ</a>
+        <a href="/login" class="nav-link">Đăng nhập</a>
+        <a href="/signup" class="nav-link is-active">Đăng ký</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="auth-main" tabindex="-1">
+    <div class="auth-shell auth-shell--signup">
+      <div class="auth-card">
+        <div class="auth-head">
+          <h1 class="auth-title">Đăng ký Tài khoản Khách hàng</h1>
+          <p class="card-muted-desc">Tạo hồ sơ khách hàng để đặt xe trực tuyến, giữ chỗ và tích lũy quyền lợi thành viên
+            VIP.</p>
+        </div>
+
+        <div class="domain-hint">
+          Giấy phép lái xe có thể bổ sung sau nếu bạn thuê xe có tài xế.
+        </div>
+
+        <form id="signup-form" class="form-grid" novalidate>
+          <div class="field">
+            <label for="rg-name">Họ và tên</label>
+            <input id="rg-name" class="input" placeholder="Nguyễn Văn A" autocomplete="name" required  name="rg-name"/>
+          </div>
+
+          <div class="field">
+            <label for="rg-dob">Ngày sinh</label>
+            <input id="rg-dob" type="date" class="input" value="1997-01-01" required  name="rg-dob"/>
+          </div>
+
+          <div class="field">
+            <label for="rg-phone">Số điện thoại</label>
+            <input type="tel" inputmode="tel" id="rg-phone" class="input" placeholder="0903xxxxxx" autocomplete="tel" required  name="rg-phone"/>
+          </div>
+
+          <div class="field">
+            <label for="rg-email">Email</label>
+            <input spellcheck="false" id="rg-email" type="email" class="input" placeholder="tenban@gmail.com" autocomplete="email"
+              required  name="rg-email"/>
+          </div>
+
+          <div class="field">
+            <label for="rg-cccd">Số CCCD</label>
+            <input id="rg-cccd" class="input" maxlength="12" inputmode="numeric" pattern="0[0-9]{11}"
+              placeholder="079012345678" required  name="rg-cccd"/>
+          </div>
+
+          <div class="field">
+            <label for="rg-gplx">Số GPLX</label>
+            <input id="rg-gplx" class="input" placeholder="Bắt buộc khi thuê tự lái"  name="rg-gplx"/>
+          </div>
+
+          <div class="field field-span-2">
+            <label for="rg-pass">Mật khẩu</label>
+            <div class="input-with-eye">
+              <input id="rg-pass" type="password" class="input" minlength="6" autocomplete="new-password" required  name="rg-pass"/>
+              <button type="button" class="cccd-eye-btn" id="rg-pass-toggle" data-pass-toggle="rg-pass" aria-label="Hiện mật khẩu" aria-pressed="false"></button>
+            </div>
+          </div>
+
+          <div class="field field-span-2" id="signup-error-box" hidden>
+            <div class="callout callout-danger" id="signup-error-text"></div>
+          </div>
+
+          <div class="field field-span-2 auth-submit-row">
+            <button type="submit" class="btn btn-primary btn-block" id="btn-signup-submit">Đăng ký &amp; Vào
+              bảng điều khiển</button>
+          </div>
+        </form>
+
+        <div class="auth-switch-row">
+          Đã có tài khoản? <a href="/login" class="auth-switch-link">Đăng nhập ngay</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-grid">
+        <div class="footer-brand-col">
+          <a href="/" class="brand-mark">
+            <img src="/assets/images/rcms-logo-transparent.png?v=9" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+            <span class="brand-text">
+              <strong>RCMS</strong>
+            </span>
+          </a>
+          <p class="footer-desc">
+            Dịch vụ cho thuê xe ô tô tự lái và có tài xế tại TP.HCM, hỗ trợ nhận trả xe linh hoạt ngay tại bãi đỗ trung
+            tâm.
+          </p>
+          <div class="footer-socials" aria-label="Kênh liên hệ">
+            <a href="https://facebook.com" target="_blank" rel="noopener" class="social-pill">Facebook</a>
+            <a href="https://zalo.me" target="_blank" rel="noopener" class="social-pill">Zalo OA</a>
+            <a href="mailto:lienhe@rcms.com" class="social-pill">Email</a>
+            <a href="tel:19006868" class="social-pill">Hotline</a>
+            <a href="/#parking-section" class="social-pill">Bản đồ bãi</a>
+          </div>
+        </div>
+
+        <div class="footer-cards-grid">
+          <div class="footer-dark-card">
+            <h3>Liên hệ &amp; Hoạt động 24/7</h3>
+            <ul class="footer-contact-list">
+              <li><strong>Hotline:</strong> 1900 6868 - 0903 686 899</li>
+              <li><strong>Email:</strong> lienhe@rcms.com</li>
+              <li><strong>Địa chỉ:</strong> 248 Điện Biên Phủ, Phường Bình Thạnh, TP.HCM</li>
+              <li><strong>Giờ hoạt động:</strong> Phục vụ 24/7</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 RCMS. Bảo lưu mọi quyền.</span>
+        <span>Hỗ trợ đặt xe &amp; chăm sóc khách hàng 24/7</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script type="module" src="/js/smooth-scroll.js?v=9"></script>
+  <script type="module" src="/js/auth-pages.js?v=9"></script>
+</body>
+
+</html>

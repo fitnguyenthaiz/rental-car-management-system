@@ -1,0 +1,265 @@
+.quick-filter-section {
+  padding-top: 24px;
+}
+
+.dual-select-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pk-val--ready {
+  color: #4dbd90;
+}
+
+.pk-val--free {
+  color: #60a5fa;
+}
+
+.legend-dot--ready {
+  background: #4dbd90;
+}
+
+.legend-dot--wait {
+  background: #f59e0b;
+}
+
+.legend-dot--maint {
+  background: #e72b3b;
+}
+
+.parking-2d-title {
+  font-size: 0.9rem;
+}
+
+.parking-2d-legend-text {
+  font-size: 0.76rem;
+  color: #4dbd90;
+}
+
+.auth-head {
+  margin-bottom: 18px;
+}
+
+.auth-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.auth-submit-row {
+  margin-top: 4px;
+}
+
+.btn-block {
+  width: 100%;
+  justify-content: center;
+}
+
+.auth-switch-row {
+  margin-top: 16px;
+  padding-top: 10px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+}
+
+.auth-switch-link {
+  color: #e72b3b;
+  font-weight: 600;
+}
+
+.auth-shell--signup {
+  max-width: 640px;
+}
+
+.dashboard-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-head--flush {
+  margin-bottom: 0;
+}
+
+.form-actions-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.action-group-wrap {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stack-md {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-workspace-bar {
+  padding-top: 16px;
+}
+
+.admin-workspace-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-workspace-title {
+  font-size: 0.95rem;
+}
+
+.admin-page-section {
+  padding-top: 8px;
+}
+
+.admin-page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-inline: 0;
+}
+
+.select-compact {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+
+.account-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-panel-box {
+  background: var(--bg-canvas);
+  padding: 18px;
+}
+
+.account-panel-box--between {
+  background: var(--bg-canvas);
+  padding: 18px;
+  justify-content: space-between;
+}
+
+.account-subhead {
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+
+.account-session-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-logout-wrap {
+  padding-top: 12px;
+}
+
+.kpi-card--canvas {
+  background: var(--bg-canvas);
+}
+
+.kpi-value--positive {
+  color: #4dbd90;
+}
+
+.kpi-value--negative {
+  color: #e72b3b;
+}
+
+.kpi-value--compact {
+  font-size: 1.18rem;
+  line-height: 1.25;
+}
+
+.kpi-value--filter {
+  font-size: 1.05rem;
+}
+
+.voucher-item-row {
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border-radius: 10px;
+}
+
+.sub-list-title {
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+.lookup-bar-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.filter-inline-row {
+  display: flex;
+  gap: 8px;
+}
+
+.report-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: end;
+  justify-content: space-between;
+}
+
+.report-range-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: end;
+}
+
+.ops-subpage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.mt-14 {
+  margin-top: 14px;
+}
+
+.mt-18 {
+  margin-top: 18px;
+}
+
+.mb-10 {
+  margin-bottom: 10px;
+}
+
+.mb-14 {
+  margin-bottom: 14px;
+}
+
+.mb-18 {
+  margin-bottom: 18px;
+}
+
+.dashboard-title {
+  font-size: clamp(1.4rem, 2.2vw, 1.9rem);
+}
+
+.payroll-period-form {
+  margin-bottom: 14px;
+}

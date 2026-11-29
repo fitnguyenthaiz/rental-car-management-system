@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thuê xe tự lái &amp; có tài xế tại bãi</title>
+  <link rel="icon" type="image/png" href="/assets/images/rcms-favicon.png?v=9" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css?v=10" />
+  <link rel="stylesheet" href="/css/layout.css?v=10" />
+  <link rel="stylesheet" href="/css/components.css?v=10" />
+  <link rel="stylesheet" href="/css/pages.css?v=10" />
+</head>
+
+<body class="page-home">
+  <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
+
+  <header class="site-header-wrap">
+    <nav class="site-navbar" aria-label="Điều hướng chính">
+      <div class="nav-left">
+        <a href="/" class="brand-mark" data-nav="home">
+          <img src="/assets/images/rcms-logo-transparent.png?v=9" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+          <span class="brand-text">
+            <strong>RCMS</strong>
+          </span>
+        </a>
+
+        <div id="nav-links" class="nav-links" aria-label="Phân khu ứng dụng">
+          <a href="/" class="nav-link is-active" data-route="home">Trang chủ</a>
+          <a href="/dashboard" class="nav-link" id="nav-link-dashboard" hidden>Bảng điều khiển</a>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <div id="nav-user-pill" class="nav-user-pill" hidden>
+          <span class="nav-user-role-dot" aria-hidden="true"></span>
+          <span id="nav-user-label"></span>
+        </div>
+
+        <button type="button" id="btn-notifications" class="nav-icon-btn" aria-label="Mở hộp thông báo hệ thống"
+          aria-haspopup="dialog" hidden>
+          <span id="bell-icon-slot" aria-hidden="true"></span>
+          <span id="notif-badge" class="notif-badge" hidden>0</span>
+        </button>
+
+        <a href="/login" id="btn-open-login" class="nav-auth-btn nav-auth-btn--accent">Đăng nhập</a>
+        <a href="/signup" id="btn-open-register" class="nav-auth-btn">Đăng ký</a>
+        <a href="/dashboard" id="btn-go-dashboard" class="nav-auth-btn nav-auth-btn--accent" hidden>Tài khoản</a>
+
+        <button type="button" id="nav-hamburger" class="nav-hamburger" aria-label="Mở menu điều hướng"
+          aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </nav>
+
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" hidden>
+      <div class="mobile-nav-links" id="mobile-nav-links"></div>
+      <div class="mobile-nav-actions" id="mobile-nav-actions"></div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="app-root">
+      <section class="hero-section">
+        <div class="hero-stage hero-stage-card">
+          <canvas id="hero-3d-canvas" class="hero-bg-canvas" aria-hidden="true"></canvas>
+          <div class="hero-scrim" aria-hidden="true"></div>
+
+          <div class="hero-inner">
+            <div class="hero-copy hero-copy-left">
+              <h1>Thuê xe tự lái &amp; có tài xế ngay tại bãi.</h1>
+            </div>
+
+            <div class="hero-cta-capsule">
+              <span class="hero-cta-price tabular-nums">Từ <span id="hero-min-price">600.000₫</span>/ngày</span>
+              <a href="#catalog-section" class="hero-cta-buy-btn" id="hero-cta-book">Đặt xe</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-section quick-filter-section">
+        <div class="container">
+          <form id="quick-filter-form" class="quick-search-card">
+            <div class="quick-search-grid">
+              <div class="field">
+                <label for="qf-mode">Hình thức thuê</label>
+                <select id="qf-mode" class="select" name="qf-mode">
+                  <option value="Tự lái" selected>Tự lái (cần GPLX)</option>
+                  <option value="Có tài xế">Có tài xế (kèm điểm đón)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="qf-seats">Số chỗ &amp; Nhiên liệu</label>
+                <div class="dual-select-row">
+                  <select id="qf-seats" class="select" aria-label="Số chỗ" name="qf-seats">
+                    <option value="Tất cả" selected>Mọi chỗ</option>
+                    <option value="4">4 chỗ</option>
+                    <option value="5">5 chỗ</option>
+                    <option value="7">7 chỗ</option>
+                  </select>
+                  <select id="qf-fuel" class="select" aria-label="Nhiên liệu" name="qf-fuel">
+                    <option value="Tất cả" selected>Xăng / Điện</option>
+                    <option value="Điện">Xe Điện</option>
+                    <option value="Xăng">Xe Xăng</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="qf-start">Thời gian nhận xe</label>
+                <input id="qf-start" type="datetime-local" class="input"  name="qf-start"/>
+              </div>
+              <div class="field">
+                <label for="qf-end">Thời gian trả dự kiến</label>
+                <input id="qf-end" type="datetime-local" class="input"  name="qf-end"/>
+              </div>
+              <button type="submit" class="btn btn-dark">
+                <span id="qf-search-icon" aria-hidden="true"></span> Kiểm tra xe trống
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="catalog-section" class="page-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Đội xe cho thuê &amp; Biểu giá chi tiết</h2>
+              <p class="section-sub">
+                Thông số kỹ thuật, hình ảnh thực tế và bảng giá thuê minh bạch - tiền cọc giữ xe tối đa 90% giá thuê
+                ngày.
+              </p>
+            </div>
+            <div class="filter-bar">
+              <button type="button" class="chip-btn is-active" data-chip-seat="Tất cả">Tất cả (<span
+                  id="catalog-total-count">20</span>)</button>
+              <button type="button" class="chip-btn" data-chip-seat="4">4 chỗ</button>
+              <button type="button" class="chip-btn" data-chip-seat="5">5 chỗ</button>
+              <button type="button" class="chip-btn" data-chip-seat="7">7 chỗ</button>
+              <button type="button" class="chip-btn" data-chip-fuel="Điện">Xe Điện</button>
+            </div>
+          </div>
+
+          <div id="catalog-grid" class="fleet-grid car-grid"></div>
+        </div>
+      </section>
+
+      <section id="parking-section" class="parking-dark-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Bãi đỗ trung tâm</h2>
+              <p class="section-sub">Bãi đỗ Trung tâm RCMS - Bình Thạnh - 248 Điện Biên Phủ, Phường Bình Thạnh, TP.HCM
+              </p>
+            </div>
+            <span id="pk-free-badge" class="badge badge-success tabular-nums">20/50 ô trống sẵn sàng</span>
+          </div>
+
+          <div class="parking-stats-bar">
+            <div class="dark-card">
+              <span class="dark-stat-label">Tổng sức chứa</span>
+              <div id="pk-stat-total" class="dark-stat-val tabular-nums">50 ô</div>
+            </div>
+            <div class="dark-card">
+              <span class="dark-stat-label">Xe sẵn sàng tại bãi</span>
+              <div id="pk-stat-ready" class="dark-stat-val pk-val--ready tabular-nums">0 xe</div>
+            </div>
+            <div class="dark-card">
+              <span class="dark-stat-label">Ô trống còn lại</span>
+              <div id="pk-stat-free" class="dark-stat-val pk-val--free tabular-nums">50 chỗ</div>
+            </div>
+            <div class="dark-card">
+              <span class="dark-stat-label">Xe đang chạy</span>
+              <div id="pk-stat-out" class="dark-stat-val tabular-nums">0 xe</div>
+            </div>
+          </div>
+
+          <div class="parking-stage-shell">
+            <div class="parking-canvas-card">
+              <div class="parking-3d-only">
+                <canvas id="parking-50-canvas" class="parking-canvas-desktop"
+                  aria-label="Mô hình 3D bãi đỗ xe 50 ô RCMS"></canvas>
+                <div class="parking-legend-overlay">
+                  <div class="parking-legend-items">
+                    <span class="legend-dot-item"><span class="legend-dot legend-dot--ready"></span> Sẵn sàng
+                      / Ô trống</span>
+                    <span class="legend-dot-item"><span class="legend-dot legend-dot--wait"></span> Chờ bảo
+                      trì</span>
+                    <span class="legend-dot-item"><span class="legend-dot legend-dot--maint"></span> Đang bảo
+                      trì</span>
+                    <span class="legend-dot-item"><span class="legend-dot legend-dot--selected"></span> Ô đang
+                      chọn</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="parking-2d-panel">
+                <div class="parking-2d-head">
+                  <strong class="parking-2d-title">Sơ đồ bãi đỗ xe (Khu A – E)</strong>
+                  <span class="parking-2d-legend parking-2d-legend-text">Xanh: Ô trống / Sẵn
+                    sàng</span>
+                </div>
+                <div id="parking-2d-grid" class="parking-2d-blueprint"></div>
+              </div>
+            </div>
+
+            <div id="parking-selected-card" class="dark-card parking-detail-card"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="testimonials-section" class="page-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Khách hàng nói gì về dịch vụ RCMS</h2>
+              <p class="section-sub">Phản hồi thực tế từ khách hàng thuê xe tự lái và thuê xe có tài xế tại bãi Bình
+                Thạnh.</p>
+            </div>
+          </div>
+          <div id="testimonials-grid" class="testimonial-grid"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-grid">
+        <div class="footer-brand-col">
+          <a href="/" class="brand-mark">
+            <img src="/assets/images/rcms-logo-transparent.png?v=9" alt="RCMS" class="brand-logo-img"  width="140" height="36"/>
+            <span class="brand-text">
+              <strong>RCMS</strong>
+            </span>
+          </a>
+          <p class="footer-desc">
+            Dịch vụ cho thuê xe ô tô tự lái và có tài xế tại TP.HCM, hỗ trợ nhận trả xe linh hoạt ngay tại bãi đỗ trung
+            tâm.
+          </p>
+          <div class="footer-socials" aria-label="Kênh liên hệ">
+            <a href="https://facebook.com" target="_blank" rel="noopener" class="social-pill">Facebook</a>
+            <a href="https://zalo.me" target="_blank" rel="noopener" class="social-pill">Zalo OA</a>
+            <a href="mailto:lienhe@rcms.com" class="social-pill">Email</a>
+            <a href="tel:19006868" class="social-pill">Hotline</a>
+            <a href="#parking-section" class="social-pill">Bản đồ bãi</a>
+          </div>
+        </div>
+
+        <div class="footer-cards-grid">
+          <div class="footer-dark-card">
+            <h3>Liên hệ &amp; Hoạt động 24/7</h3>
+            <ul class="footer-contact-list">
+              <li><strong>Hotline:</strong> 1900 6868 - 0903 686 899</li>
+              <li><strong>Email:</strong> lienhe@rcms.com</li>
+              <li><strong>Địa chỉ:</strong> 248 Điện Biên Phủ, Phường Bình Thạnh, TP.HCM</li>
+              <li><strong>Giờ hoạt động:</strong> Phục vụ 24/7</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 RCMS. Bảo lưu mọi quyền.</span>
+        <span>Hỗ trợ đặt xe &amp; chăm sóc khách hàng 24/7</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="drawer-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="/js/smooth-scroll.js?v=9"></script>
+  <script type="module" src="/js/app.js?v=9"></script>
+</body>
+
+</html>

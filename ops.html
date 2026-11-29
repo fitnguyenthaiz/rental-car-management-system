@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <title>Bàn điều hành - RCMS</title>
+  <link rel="stylesheet" href="/css/tokens.css?v=11" />
+  <link rel="stylesheet" href="/css/layout.css?v=11" />
+  <link rel="stylesheet" href="/css/components.css?v=11" />
+  <link rel="stylesheet" href="/css/pages.css?v=11" />
+</head>
+<body data-page="dashboard" data-portal="operations">
+  <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
+  <header class="site-header-wrap">
+    <nav class="site-navbar" aria-label="Điều hướng chính">
+      <div class="nav-left">
+        <a href="/" class="brand-mark"><span class="brand-text"><strong translate="no">RCMS</strong></span></a>
+        <div class="nav-links"><a href="/" class="nav-link" data-route="home">Trang chủ</a><a href="/dashboard" id="nav-link-dashboard" class="nav-link is-active" data-route="dashboard">Bảng điều khiển</a></div>
+      </div>
+      <div class="nav-right">
+        <div id="nav-user-pill" class="nav-user-pill" hidden><span class="nav-user-role-dot" aria-hidden="true"></span><span id="nav-user-label"></span></div>
+        <button type="button" id="btn-notifications" class="nav-icon-btn" aria-label="Mở thông báo" aria-haspopup="dialog" hidden><span id="bell-icon-slot" aria-hidden="true"></span><span id="notif-badge" class="notif-badge" hidden>0</span></button>
+        <button type="button" id="nav-hamburger" class="nav-hamburger" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="mobile-nav-drawer"><span></span><span></span><span></span></button>
+      </div>
+    </nav>
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" hidden><div id="mobile-nav-links" class="mobile-nav-links"></div><div id="mobile-nav-actions" class="mobile-nav-actions"></div></div>
+  </header>
+  <main id="main-content" tabindex="-1"><div id="app-root"><section class="page-section"><div class="container"><h1>Bàn điều hành</h1><p role="status">Đang tải dữ liệu từ máy chủ…</p></div></section></div></main>
+  <footer class="site-footer"><div class="container"><strong translate="no">RCMS</strong><p>Hệ thống quản lý thuê xe</p></div></footer>
+  <div id="modal-root"></div><div id="drawer-root"></div><div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script type="module" src="/js/smooth-scroll.js?v=11"></script>
+  <script type="module" src="/js/app.js?v=11"></script>
+</body>
+</html>
