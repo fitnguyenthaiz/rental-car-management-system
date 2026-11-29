@@ -373,9 +373,9 @@
 }
 
 .car-media-badges .badge-neutral {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.92);
   color: var(--ink-primary);
-  box-shadow: none;
+  box-shadow: 0 2px 10px rgba(5, 5, 5, 0.14);
 }
 
 .car-status-badge {

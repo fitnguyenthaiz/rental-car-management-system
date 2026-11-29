@@ -22,6 +22,8 @@ const uiState = {
 
 let sceneModulePromise = null;
 const sceneMounts = { hero: null, parking: null };
+const staticScenePreference = window.matchMedia?.("(prefers-reduced-motion: reduce), (hover: none) and (pointer: coarse)");
+const sceneConnection = window.navigator?.connection;
 let lastCtxForParking = null;
 let dialogReturnFocus = null;
 
@@ -341,7 +343,7 @@ function renderOpsWrapper(state, ctx, subPage) {
 
 function loadSceneModule() {
   if (!sceneModulePromise) {
-    sceneModulePromise = import("./three-scenes.js?v=14").catch((error) => {
+    sceneModulePromise = import("./three-scenes.js?v=15").catch((error) => {
       sceneModulePromise = null;
       throw error;
     });
@@ -361,7 +363,11 @@ function stopScene(kind) {
 
 function isCurrentScene(kind, mount) {
   return sceneMounts[kind] === mount && !mount.controller.signal.aborted &&
-    mount.canvas.isConnected && window.innerWidth > 1024;
+    mount.canvas.isConnected && canRender3D();
+}
+
+function canRender3D() {
+  return window.innerWidth > 1024 && !staticScenePreference?.matches && !sceneConnection?.saveData;
 }
 
 async function startScene(kind, canvas, method, options) {
@@ -392,7 +398,7 @@ function cleanup3D() {
 
 function syncHero3DBreakpoint() {
   const canvas = document.getElementById("hero-3d-canvas");
-  if (!canvas || window.innerWidth <= 1024) {
+  if (!canvas || !canRender3D()) {
     stopScene("hero");
     return;
   }
@@ -402,7 +408,9 @@ function syncHero3DBreakpoint() {
 
 function syncParking3DBreakpoint(state, ctx) {
   const canvas = document.getElementById("parking-50-canvas");
-  if (!canvas || window.innerWidth <= 1024) {
+  const use3D = canRender3D();
+  canvas?.closest(".parking-canvas-card")?.classList.toggle("parking-canvas-card--2d", !use3D);
+  if (!canvas || !use3D) {
     stopScene("parking");
     return;
   }
@@ -413,6 +421,13 @@ function syncParking3DBreakpoint(state, ctx) {
     selectedBayRef: uiState.selectedBayRef,
     onSelectBay: (bay) => ctx.setSelectedBay(bay),
   });
+}
+
+function sync3DBreakpoints() {
+  syncHero3DBreakpoint();
+  if (uiState.data && lastCtxForParking) {
+    syncParking3DBreakpoint(uiState.data, lastCtxForParking);
+  }
 }
 
 function mount3DIfPresent(state, ctx) {
@@ -572,12 +587,9 @@ async function init() {
     window.addEventListener("hashchange", renderApp);
     window.addEventListener("popstate", renderApp);
   }
-  window.addEventListener("resize", () => {
-    syncHero3DBreakpoint();
-    if (uiState.data && lastCtxForParking) {
-      syncParking3DBreakpoint(uiState.data, lastCtxForParking);
-    }
-  });
+  window.addEventListener("resize", sync3DBreakpoints);
+  staticScenePreference?.addEventListener?.("change", sync3DBreakpoints);
+  sceneConnection?.addEventListener?.("change", sync3DBreakpoints);
   await refreshState();
 }
 

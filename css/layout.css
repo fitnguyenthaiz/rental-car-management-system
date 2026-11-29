@@ -630,6 +630,14 @@ body.page-home main [id] {
   flex: 1;
 }
 
+.parking-canvas-card--2d .parking-3d-only {
+  display: none;
+}
+
+.parking-canvas-card--2d .parking-2d-panel {
+  display: block;
+}
+
 .parking-2d-head {
   display: flex;
   flex-wrap: wrap;

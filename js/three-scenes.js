@@ -805,9 +805,10 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   const isCompactViewport = window.innerWidth <= 1024;
   canvas.style.pointerEvents = "none";
   canvas.style.userSelect = "none";
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.1 : 1.35));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.24;
 
@@ -1330,8 +1331,13 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     rippleOriginZ[rIdx] = hz;
   };
 
+  let sceneReady = false;
+  let renderWidth = 0;
+  let renderHeight = 0;
+  let renderPixelRatio = 0;
+
   const renderOnce = () => {
-    if (disposed || !canvas.isConnected) return;
+    if (disposed || !sceneReady || !canvas.isConnected) return;
     renderer.render(scene, camera);
   };
 
@@ -1339,6 +1345,12 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     if (disposed || !canvas.isConnected) return;
     const w = Math.max(320, canvas.clientWidth || canvas.parentElement?.clientWidth || 1200);
     const h = Math.max(360, canvas.clientHeight || canvas.parentElement?.clientHeight || 600);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.2, Math.sqrt((1920 * 1080) / (w * h)));
+    if (w === renderWidth && h === renderHeight && pixelRatio === renderPixelRatio) return;
+    renderWidth = w;
+    renderHeight = h;
+    renderPixelRatio = pixelRatio;
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1350,18 +1362,30 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   let rafId = 0;
   let isVisible = true;
   let lastTime = performance.now();
+  let nextFrameTime = lastTime;
+  const frameInterval = 1000 / 30;
+
+  const resumeAnimation = () => {
+    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || rafId || reducedMotion) return;
+    lastTime = performance.now();
+    nextFrameTime = lastTime + frameInterval;
+    rafId = requestAnimationFrame(tick);
+  };
 
   const tick = (now) => {
-    if (disposed || !canvas.isConnected || !isVisible || document.hidden) {
-      rafId = 0;
+    rafId = 0;
+    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || reducedMotion) return;
+    if (now + 0.5 < nextFrameTime) {
+      rafId = requestAnimationFrame(tick);
       return;
     }
+    nextFrameTime += frameInterval;
+    if (nextFrameTime <= now) nextFrameTime = now + frameInterval;
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     const splashDt = dt * 0.8;
     lastTime = now;
-    if (reducedMotion || pausedRef.paused) {
-      renderer.render(scene, camera);
-      rafId = reducedMotion ? 0 : requestAnimationFrame(tick);
+    if (pausedRef.paused) {
+      rafId = requestAnimationFrame(tick);
       return;
     }
 
@@ -1459,10 +1483,9 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
-        if (isVisible && !document.hidden && !rafId && !disposed) {
-          lastTime = performance.now();
-          rafId = requestAnimationFrame(tick);
-        } else if (!isVisible && rafId) {
+        if (isVisible) {
+          resumeAnimation();
+        } else if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
@@ -1475,18 +1498,21 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     if (document.hidden || !isVisible) {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
-    } else if (!disposed && !rafId) {
-      lastTime = performance.now();
-      rafId = requestAnimationFrame(tick);
+    } else {
+      resumeAnimation();
     }
   };
   const onMotionChange = () => {
     reducedMotion = motionPreference.matches;
-    onVisibilityChange();
+    if (reducedMotion) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      resumeAnimation();
+    }
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
   motionPreference?.addEventListener?.("change", onMotionChange);
-  rafId = requestAnimationFrame(tick);
 
   const cleanup = () => {
     if (disposed) return;
@@ -1561,23 +1587,32 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
           }
         });
         carMount.add(model);
-        renderOnce();
       }
     } catch {
       if (disposed || signal?.aborted) return cleanup;
       const fallback = buildCompactCar(THREE, 0x1b2c5c, 1.0);
       fallback.rotation.y = -Math.PI * 0.48;
       carMount.add(fallback);
-      renderOnce();
     }
   } else {
     const fallback = buildCompactCar(THREE, 0x1b2c5c, 1.0);
     fallback.rotation.y = -Math.PI * 0.48;
     carMount.add(fallback);
-    renderOnce();
   }
 
-  if (!disposed) canvas.dataset.sceneReady = "true";
+  if (!disposed) {
+    scene.updateMatrix();
+    scene.matrixAutoUpdate = false;
+    world.traverse((object) => {
+      object.updateMatrix();
+      object.matrixAutoUpdate = false;
+    });
+    sceneReady = true;
+    renderer.shadowMap.needsUpdate = true;
+    renderOnce();
+    canvas.dataset.sceneReady = "true";
+    resumeAnimation();
+  }
   return cleanup;
 }
 
