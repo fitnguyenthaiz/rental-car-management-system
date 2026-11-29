@@ -2,7 +2,7 @@
 
 <img src="assets/images/rcms-logo-transparent.png" alt="RCMS Logo" width="180" />
 
-# RCMS — Rental Car Management System
+# RCMS - Rental Car Management System
 
 **Hệ thống Quản lý Thuê Xe Tự Lái & Có Tài Xế Toàn Diện**
 
@@ -23,7 +23,7 @@
 
 ---
 
-## 📖 Giới thiệu
+##  Giới thiệu
 
 **RCMS (Rental Car Management System)** là nền tảng web quản lý vận hành bãi thuê xe tự lái và có tài xế. Hệ thống kết hợp **Backend Rust (Axum)** hiệu năng cao, **MongoDB Atlas** lưu trữ dữ liệu phi quan hệ linh hoạt, cùng giao diện **Frontend Vanilla ES Modules + Three.js** mượt mà với mô hình xe 3D trực quan ngay tại trang chủ.
 
@@ -31,15 +31,15 @@ Hệ thống được thiết kế theo mô hình phân quyền chặt chẽ (**
 
 ---
 
-## ✨ Tính năng nổi bật
+##  Tính năng nổi bật
 
-### 🚗 Trải nghiệm Khách hàng & Showroom 3D
+###  Trải nghiệm Khách hàng & Showroom 3D
 - **Hero 3D Showcase**: Tích hợp `Three.js` & `GLTFLoader` hiển thị mô hình xe 3D (`porschecarreragt2004.glb`) kết hợp hiệu ứng cuộn mượt `Lenis`.
 - **Đặt xe linh hoạt**: Chọn thuê xe tự lái hoặc có tài xế, kiểm tra lịch trống theo thời gian thực với khóa đồng thời (`booking_lock`) chống đặt trùng.
 - **Hợp đồng điện tử**: Xem chi tiết và xác nhận ký hợp đồng trực tuyến (`/api/contracts/:id/review`, `/api/contracts/:id/accept`).
 - **Thanh toán đa phương thức**: Hỗ trợ tiền mặt, thanh toán online và chuyển khoản qua mã QR (`/payment/:id`) kèm luồng xác nhận/từ chối/hủy giao dịch.
 
-### 🧭 Phân hệ Vận hành (Ops) & Quản trị (Admin)
+###  Phân hệ Vận hành (Ops) & Quản trị (Admin)
 - **Phân quyền đa vai trò**:
   - `Customer` (`/dashboard`): Quản lý hồ sơ, bằng lái (GPLX), CCCD, điểm uy tín, hạng thành viên, lịch sử đặt xe và thanh toán.
   - `Admin` (`/dashboard/admin`): Quản trị người dùng, xem sơ đồ ERD trực quan (`erd-view.js`), tải mô hình dữ liệu MongoDB Compass (`.mdm`), cấu hình và reseed dữ liệu.
@@ -50,14 +50,14 @@ Hệ thống được thiết kế theo mô hình phân quyền chặt chẽ (**
 - **Bản đồ bãi đỗ xe 2D (`parking-2d.js`)**: Theo dõi và cập nhật vị trí ô đỗ (`vi_tri_o`) của từng xe trong bãi trực quan.
 - **Báo cáo & Tác vụ định kỳ**: Tự động chạy scheduler nền bằng Tokio (`run_scheduler`), hỗ trợ tính lương nhân viên/tài xế, tổng hợp doanh thu và chạy các batch job.
 
-### 🔒 Bảo mật
+###  Bảo mật
 - Mã hóa mật khẩu bằng thuật toán **Argon2**.
 - Xác thực phiên làm việc bằng **JWT (HMAC-SHA256)** lưu trong Cookie bảo mật (`COOKIE_SECURE`).
 - Middleware chặn truy cập các file nhạy cảm (`.env`, mã nguồn Rust, tài liệu nội bộ) và kiểm soát cache hợp lý.
 
 ---
 
-## 🏗 Kiến trúc hệ thống
+##  Kiến trúc hệ thống
 
 ```mermaid
 flowchart LR
@@ -111,7 +111,7 @@ rental-car-management-system/
 
 ---
 
-## 🚀 Cài đặt & Chạy local
+##  Cài đặt & Chạy local
 
 ### Yêu cầu hệ thống
 - [Rust & Cargo](https://www.rust-lang.org/tools/install) (khuyên dùng toolchain `1.100.0` hoặc bản stable mới)
@@ -175,7 +175,7 @@ Sau khi kết nối MongoDB Atlas thành công, server sẽ lắng nghe tại:
 
 ---
 
-## ☁️ Triển khai lên Render
+##  Triển khai lên Render
 
 Dự án đã tích hợp sẵn file `render.yaml` và hướng dẫn chi tiết tại [HUONG-DAN-DEPLOY-RENDER.md](HUONG-DAN-DEPLOY-RENDER.md).
 
@@ -188,7 +188,7 @@ Tóm tắt nhanh:
 
 ---
 
-## 📊 Theo dõi lượt xem dự án (Project View Counter)
+##  Theo dõi lượt xem dự án (Project View Counter)
 
 Badge **Project Views** ở đầu trang được tích hợp thông qua `visitorbadge.io` gắn trực tiếp với URL repository này. Mỗi lượt truy cập trang GitHub của dự án sẽ được tự động thống kê theo thời gian thực mà không cần cấu hình thêm máy chủ hay database riêng.
 
