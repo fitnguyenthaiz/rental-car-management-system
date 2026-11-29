@@ -386,7 +386,7 @@
 }
 
 .car-status-badge--avail {
-  background: transparent;
+  background: #ffffff;
   color: #000000;
 }
 
@@ -675,7 +675,6 @@
     white-space: normal;
     overflow-wrap: anywhere;
     box-shadow: none;
-    background: transparent;
     font-size: 0.72rem;
     padding: 3px 7px;
   }
