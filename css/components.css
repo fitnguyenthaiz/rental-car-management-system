@@ -373,25 +373,25 @@
 }
 
 .car-media-badges .badge-neutral {
-  background: rgba(255, 255, 255, 0.92);
+  background: transparent;
   color: var(--ink-primary);
-  box-shadow: 0 2px 10px rgba(5, 5, 5, 0.14);
+  box-shadow: none;
 }
 
 .car-status-badge {
-  background: #ffffff;
+  background: transparent;
   padding: 4px 10px;
-  box-shadow: 0 2px 10px rgba(5, 5, 5, 0.16);
+  box-shadow: none;
   font-weight: 700;
 }
 
 .car-status-badge--avail {
-  background: #ffffff;
+  background: transparent;
   color: #000000;
 }
 
 .car-status-badge--out {
-  background: #ffffff;
+  background: transparent;
   color: #e72b3b;
 }
 
@@ -675,7 +675,7 @@
     white-space: normal;
     overflow-wrap: anywhere;
     box-shadow: none;
-    background: var(--bg-canvas);
+    background: transparent;
     font-size: 0.72rem;
     padding: 3px 7px;
   }

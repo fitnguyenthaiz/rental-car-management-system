@@ -198,6 +198,10 @@ export function renderHomeView(state, ctx) {
   return `
     <section class="hero-section">
       <div class="hero-stage hero-stage-card">
+        <picture class="hero-scene-poster" aria-hidden="true">
+          <source media="(max-width: 640px)" srcset="/assets/images/hero-scene-poster-mobile.webp?v=14" />
+          <img src="/assets/images/hero-scene-poster.webp?v=14" alt="" width="1440" height="1000" fetchpriority="high" decoding="async" />
+        </picture>
         <canvas id="hero-3d-canvas" class="hero-bg-canvas" aria-hidden="true"></canvas>
         <div class="hero-scrim" aria-hidden="true"></div>
 

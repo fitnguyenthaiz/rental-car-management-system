@@ -1,11 +1,24 @@
 import { api, apiRequest } from "./api.js?v=12";
-import { renderPaymentPage, renderPaymentQueue, renderPaymentEmpty, renderPaymentError } from "./views/payment-view.js?v=12";
+import { renderPaymentPage, renderPaymentQueue, renderPaymentEmpty, renderPaymentError } from "./views/payment-view.js?v=13";
+import { operationsDashboardPath, paymentReviewerRoles, renderOpsSidebar } from "./ops-navigation.js?v=14";
 
 const root = document.getElementById("payment-root");
-const internalRoles = ["admin", "staff", "manager"];
+let workspace = null;
 let current = null;
 let canConfirm = false;
 let loading = false;
+
+function dashboardPath() {
+  return workspace ? operationsDashboardPath(workspace.role) : "/dashboard";
+}
+
+function renderContent(html) {
+  document.body.classList.toggle("payment-internal", Boolean(workspace));
+  root.innerHTML = workspace
+    ? `<div class="ops-shell">${renderOpsSidebar(workspace.state, workspace.role, "payments", { links: true })}<div class="ops-main">${html}</div></div>`
+    : html;
+}
+
 
 function showMessage(message) {
   const box = document.getElementById("payment-toast");
@@ -29,18 +42,25 @@ function requestId() {
 async function loadPayment() {
   if (loading) return;
   loading = true;
+  current = null;
+  canConfirm = false;
   root.setAttribute("aria-busy", "true");
   try {
     const boot = await api.bootstrap();
     if (!boot?.ok) throw new Error(boot?.reason || "Không thể kết nối máy chủ. Hãy thử lại.");
     if (!boot.user) {
+      workspace = null;
       const next = window.location.pathname + window.location.search;
-      root.innerHTML = renderPaymentError("Đăng nhập bằng tài khoản sở hữu đơn để xem và thanh toán.", "/login?next=" + encodeURIComponent(next));
+      renderContent(renderPaymentError("Đăng nhập bằng tài khoản sở hữu đơn để xem và thanh toán.", "/login?next=" + encodeURIComponent(next)));
       return;
     }
     const role = boot.role || boot.user.role;
+    workspace = paymentReviewerRoles.includes(role) ? { state: boot, role } : null;
     const dashboard = document.getElementById("payment-dashboard-link");
-    dashboard.href = role === "customer" ? "/dashboard" : "/dashboard/" + encodeURIComponent(role);
+    if (dashboard) {
+      dashboard.href = dashboardPath();
+      dashboard.textContent = workspace ? "Bảng điều khiển" : "Tài khoản";
+    }
     let id = requestId();
     const params = new URLSearchParams(window.location.search);
     if (!id && params.get("referenceId") && ["deposit", "rental"].includes(params.get("kind"))) {
@@ -53,14 +73,14 @@ async function loadPayment() {
     if (!id) {
       current = null;
       canConfirm = false;
-      if (internalRoles.includes(role)) {
+      if (paymentReviewerRoles.includes(role)) {
         const list = await apiRequest("/api/payments/pending");
         if (!list?.ok) throw new Error(list?.reason || "Không tải được danh sách đối soát.");
-        root.innerHTML = renderPaymentQueue(list.payments || []);
+        renderContent(renderPaymentQueue(list.payments || []));
       } else {
         const list = await apiRequest("/api/payments/mine");
         if (!list?.ok) throw new Error(list?.reason || "Không tải được yêu cầu thanh toán của bạn.");
-        root.innerHTML = list.payments?.length ? renderPaymentQueue(list.payments, true) : renderPaymentEmpty();
+        renderContent(list.payments?.length ? renderPaymentQueue(list.payments, true) : renderPaymentEmpty());
       }
       return;
     }
@@ -68,9 +88,9 @@ async function loadPayment() {
     if (!result?.ok || !result.payment) throw new Error(result?.reason || "Không tìm thấy yêu cầu hoặc bạn không có quyền xem.");
     current = result.payment;
     canConfirm = result.canConfirm === true;
-    root.innerHTML = renderPaymentPage(current, result.paymentConfig, canConfirm);
+    renderContent(renderPaymentPage(current, result.paymentConfig, canConfirm, { dashboardUrl: dashboardPath(), internal: Boolean(workspace) }));
   } catch (err) {
-    root.innerHTML = renderPaymentError(err.message || "Không tải được thông tin thanh toán.");
+    renderContent(renderPaymentError(err.message || "Không tải được thông tin thanh toán.", null, dashboardPath()));
   } finally {
     loading = false;
     root.removeAttribute("aria-busy");

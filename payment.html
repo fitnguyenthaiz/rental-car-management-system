@@ -8,23 +8,69 @@
   <title>Thanh toán - RCMS</title>
   <link rel="icon" type="image/png" href="/assets/images/rcms-favicon.png" />
   <link rel="stylesheet" href="/css/tokens.css?v=12" />
-  <link rel="stylesheet" href="/css/layout.css?v=12" />
-  <link rel="stylesheet" href="/css/components.css?v=12" />
-  <link rel="stylesheet" href="/css/payment.css?v=12" />
+  <link rel="stylesheet" href="/css/layout.css?v=14" />
+  <link rel="stylesheet" href="/css/components.css?v=13" />
+  <link rel="stylesheet" href="/css/payment.css?v=13" />
 </head>
 <body class="page-payment">
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
   <header class="site-header-wrap">
     <nav class="site-navbar" aria-label="Điều hướng chính">
-      <a href="/" class="brand-mark"><img src="/assets/images/rcms-logo-transparent.png" alt="" width="42" height="36" /><span class="brand-text"><strong translate="no">RCMS</strong></span></a>
+      <a href="/" class="brand-mark">
+          <img src="/assets/images/rcms-logo-transparent.png?v=10" alt="RCMS" class="brand-logo-img" width="140" height="36" />
+          <span class="brand-text"><strong translate="no">RCMS</strong></span>
+        </a>
       <div class="payment-nav-links"><a href="/">Trang chủ</a><a href="/dashboard" id="payment-dashboard-link">Tài khoản</a></div>
     </nav>
   </header>
   <main id="main-content" class="payment-main" tabindex="-1">
     <div id="payment-root" aria-busy="true"><section class="card payment-empty"><h1>Thanh toán</h1><p role="status">Đang tải thông tin thanh toán…</p></section></div>
   </main>
-  <footer class="site-footer"><div class="container"><strong translate="no">RCMS</strong><p>Chuyển khoản ngân hàng - Đối soát thủ công</p></div></footer>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-grid">
+        <div class="footer-brand-col">
+          <a href="/" class="brand-mark">
+            <img src="/assets/images/rcms-logo-transparent.png?v=9" alt="RCMS" class="brand-logo-img" width="140"
+              height="36" />
+            <span class="brand-text">
+              <strong>RCMS</strong>
+            </span>
+          </a>
+          <p class="footer-desc">
+            Dịch vụ cho thuê xe ô tô tự lái và có tài xế tại TP.HCM, hỗ trợ nhận trả xe linh hoạt ngay tại bãi đỗ trung
+            tâm.
+          </p>
+          <div class="footer-socials" aria-label="Kênh liên hệ">
+            <a href="https://facebook.com" target="_blank" rel="noopener" class="social-pill">Facebook</a>
+            <a href="https://zalo.me" target="_blank" rel="noopener" class="social-pill">Zalo OA</a>
+            <a href="mailto:249a2nguyenthai@gmail.com" class="social-pill">Email</a>
+            <a href="tel:0889833011" class="social-pill">Hotline</a>
+            <a href="/#parking-section" class="social-pill">Bản đồ bãi</a>
+          </div>
+        </div>
+
+        <div class="footer-cards-grid">
+          <div class="footer-dark-card">
+            <h3>Liên hệ</h3>
+            <ul class="footer-contact-list">
+              <li><strong>Hotline:</strong> 0889 833 011</li>
+              <li><strong>Email:</strong> 249a2nguyenthai@gmail.com</li>
+              <li><strong>Địa chỉ:</strong> 02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh, Việt Nam</li>
+              <li><strong>Giờ hoạt động:</strong> Phục vụ 24/7</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 RCMS. Bảo lưu mọi quyền.</span>
+        <span class="footer-disclaimer">Đây là sản phẩm mục đích học tập, không có tính thương mại, mọi dịch vụ đều không có thật</span>
+        <span>Hỗ trợ đặt xe &amp; chăm sóc khách hàng 24/7</span>
+      </div>
+    </div>
+  </footer>
   <div id="payment-toast" class="toast-root" role="status" aria-live="polite"></div>
-  <script type="module" src="/js/payment.js?v=12"></script>
+  <script type="module" src="/js/payment.js?v=14"></script>
 </body>
 </html>

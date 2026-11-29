@@ -757,26 +757,39 @@ function buildFloodlightTower(THREE, groundPoolTex, horizTargetZ, withSpot = tru
 }
 
 function disposeSceneResources(scene) {
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  const bitmaps = new Set();
   scene.traverse((obj) => {
-    if (obj.geometry && !obj.geometry.userData?.sharedCache) {
+    if (obj.geometry && !obj.geometry.userData?.sharedCache && !geometries.has(obj.geometry)) {
+      geometries.add(obj.geometry);
       obj.geometry.dispose();
     }
     if (obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
-        if (!m) continue;
-        for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "bumpMap"]) {
-          if (m[k] && !m[k].userData?.sharedCache) m[k].dispose();
+        if (!m || materials.has(m)) continue;
+        materials.add(m);
+        for (const value of Object.values(m)) {
+          if (!value?.isTexture || value.userData?.sharedCache || textures.has(value)) continue;
+          textures.add(value);
+          value.dispose();
+          const image = value.source?.data || value.image;
+          if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) bitmaps.add(image);
         }
         m.dispose();
       }
     }
   });
+  for (const bitmap of bitmaps) bitmap.close();
 }
 
-export async function mountHero3DScene(canvas, { pausedRef = { paused: false } } = {}) {
-  if (!canvas) return () => {};
+export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, signal } = {}) {
+  if (!canvas || signal?.aborted) return () => {};
+  canvas.removeAttribute("data-scene-ready");
   const THREE = await getThree();
+  if (signal?.aborted || !canvas.isConnected) return () => {};
   if (!THREE) return mountHeroFallback2D(canvas);
 
   let disposed = false;
@@ -1475,13 +1488,41 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false } }
   motionPreference?.addEventListener?.("change", onMotionChange);
   rafId = requestAnimationFrame(tick);
 
+  const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
+    signal?.removeEventListener("abort", cleanup);
+    canvas.removeAttribute("data-scene-ready");
+    if (rafId) cancelAnimationFrame(rafId);
+    if (observer) observer.disconnect();
+    window.removeEventListener("resize", resize);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    motionPreference?.removeEventListener?.("change", onMotionChange);
+    disposeSceneResources(scene);
+    envBundle.dispose();
+    renderer.setSize(1, 1, false);
+    renderer.dispose();
+  };
+  if (signal?.aborted) {
+    cleanup();
+    return cleanup;
+  }
+  signal?.addEventListener("abort", cleanup, { once: true });
+
   const LoaderCtor = await getGLTFLoader();
-  if (LoaderCtor && !disposed) {
+  if (disposed || signal?.aborted) return cleanup;
+  if (LoaderCtor) {
     try {
       const loader = new LoaderCtor();
-      const gltf = await new Promise((resolve, reject) => {
-        loader.load("/assets/images/porschecarreragt2004.glb", resolve, undefined, reject);
-      });
+      const response = await fetch("/assets/images/porschecarreragt2004.glb", { signal });
+      if (!response.ok) throw new Error(`Hero model request failed: ${response.status}`);
+      const buffer = await response.arrayBuffer();
+      if (disposed || signal?.aborted) return cleanup;
+      const gltf = await loader.parseAsync(buffer, "/assets/images/");
+      if (disposed || signal?.aborted) {
+        if (gltf?.scene) disposeSceneResources(gltf.scene);
+        return cleanup;
+      }
       if (!disposed && gltf?.scene) {
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
@@ -1523,6 +1564,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false } }
         renderOnce();
       }
     } catch {
+      if (disposed || signal?.aborted) return cleanup;
       const fallback = buildCompactCar(THREE, 0x1b2c5c, 1.0);
       fallback.rotation.y = -Math.PI * 0.48;
       carMount.add(fallback);
@@ -1535,46 +1577,19 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false } }
     renderOnce();
   }
 
-  return () => {
-    disposed = true;
-    if (rafId) cancelAnimationFrame(rafId);
-    if (observer) observer.disconnect();
-    window.removeEventListener("resize", resize);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    motionPreference?.removeEventListener?.("change", onMotionChange);
-    disposeSceneResources(scene);
-    envBundle.dispose();
-    renderer.dispose();
-  };
+  if (!disposed) canvas.dataset.sceneReady = "true";
+  return cleanup;
 }
 
 function mountHeroFallback2D(canvas) {
-  const ctx = canvas.getContext("2d");
-  const draw = () => {
-    const w = canvas.clientWidth || 1200;
-    const h = canvas.clientHeight || 600;
-    canvas.width = w;
-    canvas.height = h;
-    ctx.fillStyle = "#050505";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#1b2c5c";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.35, h * 0.58);
-    ctx.lineTo(w * 0.72, h * 0.26);
-    ctx.lineTo(w * 0.94, h * 0.48);
-    ctx.lineTo(w * 0.62, h * 0.8);
-    ctx.closePath();
-    ctx.fill();
-  };
-  draw();
-  window.addEventListener("resize", draw);
-  return () => window.removeEventListener("resize", draw);
+  canvas.removeAttribute("data-scene-ready");
+  return () => {};
 }
 
-export async function mountParking50D3Scene(canvas, { cars = [], sucChua = 50, selectedBayRef, onSelectBay }) {
-  if (!canvas) return () => {};
+export async function mountParking50D3Scene(canvas, { cars = [], sucChua = 50, selectedBayRef, onSelectBay, signal }) {
+  if (!canvas || signal?.aborted) return () => {};
   const THREE = await getThree();
-  if (!THREE) return () => {};
+  if (!THREE || signal?.aborted || !canvas.isConnected) return () => {};
 
   let disposed = false;
   let renderer;
@@ -1997,8 +2012,10 @@ export async function mountParking50D3Scene(canvas, { cars = [], sucChua = 50, s
   }
   tick();
 
-  return () => {
+  const cleanup = () => {
+    if (disposed) return;
     disposed = true;
+    signal?.removeEventListener("abort", cleanup);
     if (rafId) cancelAnimationFrame(rafId);
     if (observer) observer.disconnect();
     canvas.removeEventListener("pointerdown", onDown);
@@ -2006,6 +2023,10 @@ export async function mountParking50D3Scene(canvas, { cars = [], sucChua = 50, s
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("resize", resize);
     disposeSceneResources(scene);
+    renderer.setSize(1, 1, false);
     renderer.dispose();
   };
+  if (signal?.aborted) cleanup();
+  else signal?.addEventListener("abort", cleanup, { once: true });
+  return cleanup;
 }

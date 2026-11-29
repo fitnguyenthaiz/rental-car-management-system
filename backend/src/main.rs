@@ -112,8 +112,10 @@ fn frontend_routes<S: Clone + Send + Sync + 'static>(static_dir: &PathBuf) -> Ro
         .route_service("/admin.html", ServeFile::new(static_dir.join("admin.html")))
         .route_service("/ops.html", ServeFile::new(static_dir.join("ops.html")))
         .route_service("/payment", ServeFile::new(static_dir.join("payment.html")))
+        .route_service("/payment/", ServeFile::new(static_dir.join("payment.html")))
         .route_service("/payment.html", ServeFile::new(static_dir.join("payment.html")))
         .route_service("/payment/:id", ServeFile::new(static_dir.join("payment.html")))
+        .route_service("/payment/:id/", ServeFile::new(static_dir.join("payment.html")))
         .route_service("/login", ServeFile::new(login_file))
         .route_service("/signup", ServeFile::new(signup_file))
         .route_service("/dashboard", ServeFile::new(dashboard_file))
@@ -285,6 +287,24 @@ mod tests {
             assert!(!super::parse_bool_setting(name, Some("false")).unwrap());
             assert!(super::parse_bool_setting(name, Some("true")).unwrap());
             assert!(super::parse_bool_setting(name, Some("yes")).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn payment_routes_serve_payment_page_without_home_redirect() {
+        use axum::{body::{to_bytes, Body}, http::{header, Request, StatusCode}};
+        use tower::ServiceExt;
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for path in ["/payment", "/payment/", "/payment.html", "/payment?id=PAY-TEST", "/payment/PAY-TEST", "/payment/PAY-TEST/"] {
+            let app = super::frontend_routes::<()>(&root);
+            let response = app.oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert!(response.headers().get(header::LOCATION).is_none(), "{path}");
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let html = std::str::from_utf8(&body).unwrap();
+            assert!(html.contains("id=\"payment-root\""), "{path}");
+            assert!(html.contains("/js/payment.js"), "{path}");
+            assert!(!html.contains("class=\"page-home\""), "{path}");
         }
     }
 

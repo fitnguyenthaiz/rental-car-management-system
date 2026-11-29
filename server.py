@@ -42,6 +42,7 @@ PUBLIC_PAGES = {
     "/signup": "/signup.html",
     "/signup.html": "/signup.html",
     "/payment": "/payment.html",
+    "/payment/": "/payment.html",
     "/payment.html": "/payment.html",
     "/dashboard": "/dashboard.html",
     "/dashboard.html": "/dashboard.html",
@@ -62,7 +63,7 @@ def is_public_path(url_path):
     if decoded in PUBLIC_PAGES:
         return True
     if decoded.startswith("/payment/"):
-        payment_id = decoded[len("/payment/"):]
+        payment_id = decoded[len("/payment/"):].removesuffix("/")
         return bool(payment_id) and len(payment_id) <= 128 and all(c.isascii() and (c.isalnum() or c in "_-") for c in payment_id)
     path = pathlib.PurePosixPath(decoded)
     parts = path.parts

@@ -1,15 +1,15 @@
 import { api, escapeHtml, formatDateTime } from "./api.js?v=9";
 import { icon } from "./icons.js?v=9";
 import { bindPaginationEvents, paginateItems, renderPaginationBar, sortRecentFirst } from "./pagination.js?v=9";
-import { mountHero3DScene, mountParking50D3Scene } from "./three-scenes.js?v=9";
 import { bindAccountSettingsEvents, renderAccountSettingsSection } from "./views/account-settings.js?v=9";
 import { bindAdminEvents, renderAdminView } from "./views/admin-view.js?v=9";
 import { bindCustomerEvents, renderCustomerView } from "./views/customer-view.js?v=9";
-import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=9";
+import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=14";
 import { bindOpsFleetEvents, renderOpsFleetView } from "./views/ops-fleet-view.js?v=9";
 import { bindOpsPeopleEvents, renderOpsPeopleView } from "./views/ops-people-view.js?v=9";
 import { bindOpsRentalEvents, renderOpsRentalView } from "./views/ops-rental-view.js?v=9";
 import { bindOpsReportsEvents, ensureReportsLoaded, renderOpsReportsView } from "./views/ops-reports-view.js?v=9";
+import { getOpsMenuForRole, renderOpsSidebar, roleLabel } from "./ops-navigation.js?v=14";
 
 const isDashboard =
   window.location.pathname.startsWith("/dashboard") || document.body.dataset.page === "dashboard";
@@ -20,8 +20,8 @@ const uiState = {
   selectedBayRef: { value: 1 },
 };
 
-let cleanupHero = null;
-let cleanupParking50 = null;
+let sceneModulePromise = null;
+const sceneMounts = { hero: null, parking: null };
 let lastCtxForParking = null;
 let dialogReturnFocus = null;
 
@@ -132,38 +132,6 @@ function defaultOpsSubForRole(role) {
   return "reports";
 }
 
-function getOpsMenuForRole(state, role) {
-  const openMaint = (state.D3_phieuBaoTri || []).filter((t) => t.trangThai === "Đang mở").length;
-  const pendingAssign = (state.D8_phieuDatXe || []).filter(
-    (b) => b.trangThai === "Đã xác nhận" && b.hinhThucThue === "Có tài xế" && b.trangThaiPhanCong === "Chưa phân công",
-  ).length;
-  const openLate = (state.D15_diTre || []).filter((d) => d.trangThai === "Chưa xử lí").length;
-
-  const allItems = [
-    { key: "reports", label: "Báo cáo & Tác vụ định kỳ", iconName: "chart", roles: ["manager", "admin"], badge: "" },
-    { key: "rentals", label: "Đặt xe & Hợp đồng", iconName: "receipt", roles: ["staff", "admin"], badge: "" },
-    { key: "fleet", label: "Đội xe & Bảo trì", iconName: "car", roles: ["staff", "tech", "manager", "admin"], badge: openMaint || "" },
-    { key: "parking", label: "Bãi đỗ xe", iconName: "parking", roles: ["staff", "manager", "admin"], badge: "" },
-    { key: "customers", label: "Khách hàng & Phạt nguội", iconName: "user", roles: ["staff", "manager", "admin"], badge: "" },
-    { key: "drivers", label: "Tài xế & Lịch chạy", iconName: "steering", roles: ["staff", "driver", "manager", "admin"], badge: pendingAssign || "" },
-    { key: "hr", label: "Nhân sự & Chấm công", iconName: "users", roles: ["staff", "manager", "admin"], badge: openLate || "" },
-    { key: "settings", label: "Cài đặt tài khoản", iconName: "settings", roles: ["staff", "tech", "driver", "manager", "admin"], badge: "" },
-  ];
-  return allItems.filter((i) => i.roles.includes(role));
-}
-
-function roleLabel(role) {
-  const m = {
-    guest: "Khách tham quan",
-    customer: "Khách hàng",
-    staff: "Nhân viên",
-    tech: "Bộ phận kỹ thuật",
-    driver: "Tài xế",
-    manager: "Quản lý",
-    admin: "Admin",
-  };
-  return m[role] || role;
-}
 
 function toast(message, kind = "success") {
   const root = document.getElementById("toast-root");
@@ -362,23 +330,7 @@ function renderOpsWrapper(state, ctx, subPage) {
   return `
     <div class="container">
       <div class="ops-shell">
-        <aside class="ops-sidebar" aria-label="Menu điều hành">
-          <div class="ops-sidebar-title">
-            <strong>Bàn điều hành RCMS</strong>
-            <span>${escapeHtml(roleLabel(role))}</span>
-          </div>
-          ${menu
-            .map(
-              (item) => `
-                <button type="button" class="ops-nav-btn ${resolvedSub === item.key ? "is-active" : ""}" data-ops-nav="${item.key}">
-                  <span class="ops-nav-btn-left">${icon(item.iconName, "svg-icon--sm")} <span>${item.label}</span></span>
-                  ${item.badge ? `<span class="badge badge-info ops-nav-count">${item.badge}</span>` : ""}
-                </button>
-              `,
-            )
-            .join("")}
-          ${["admin", "manager", "staff"].includes(role) ? '<a class="ops-nav-btn" href="/payment"><span class="ops-nav-btn-left">' + icon("receipt", "svg-icon--sm") + '<span>Đối soát chuyển khoản</span></span></a>' : ""}
-        </aside>
+        ${renderOpsSidebar(state, role, resolvedSub)}
         <div class="ops-main">
           ${innerHtml}
         </div>
@@ -387,53 +339,85 @@ function renderOpsWrapper(state, ctx, subPage) {
   `;
 }
 
-function cleanup3D() {
-  if (typeof cleanupHero === "function") {
-    cleanupHero();
-    cleanupHero = null;
+function loadSceneModule() {
+  if (!sceneModulePromise) {
+    sceneModulePromise = import("./three-scenes.js?v=14").catch((error) => {
+      sceneModulePromise = null;
+      throw error;
+    });
   }
-  if (typeof cleanupParking50 === "function") {
-    cleanupParking50();
-    cleanupParking50 = null;
+  return sceneModulePromise;
+}
+
+function stopScene(kind) {
+  const mount = sceneMounts[kind];
+  sceneMounts[kind] = null;
+  if (!mount) return;
+  mount.canvas.removeAttribute("data-scene-ready");
+  mount.controller.abort();
+  if (typeof mount.cleanup === "function") mount.cleanup();
+  mount.cleanup = null;
+}
+
+function isCurrentScene(kind, mount) {
+  return sceneMounts[kind] === mount && !mount.controller.signal.aborted &&
+    mount.canvas.isConnected && window.innerWidth > 1024;
+}
+
+async function startScene(kind, canvas, method, options) {
+  stopScene(kind);
+  const mount = { canvas, controller: new AbortController(), cleanup: null };
+  sceneMounts[kind] = mount;
+  try {
+    const scenes = await loadSceneModule();
+    if (!isCurrentScene(kind, mount)) return;
+    const cleanup = await scenes[method](canvas, { ...options, signal: mount.controller.signal });
+    if (isCurrentScene(kind, mount)) {
+      mount.cleanup = cleanup;
+    } else if (typeof cleanup === "function") {
+      cleanup();
+    }
+  } catch {
+    if (sceneMounts[kind] === mount) stopScene(kind);
+  } finally {
+    if (sceneMounts[kind] === mount && !mount.cleanup) stopScene(kind);
   }
 }
 
-function syncParking3DBreakpoint(state, ctx) {
-  const parkingCanvas = document.getElementById("parking-50-canvas");
-  if (!parkingCanvas) {
-    if (typeof cleanupParking50 === "function") cleanupParking50();
-    if (cleanupParking50 !== "pending") cleanupParking50 = null;
+function cleanup3D() {
+  stopScene("hero");
+  stopScene("parking");
+  lastCtxForParking = null;
+}
+
+function syncHero3DBreakpoint() {
+  const canvas = document.getElementById("hero-3d-canvas");
+  if (!canvas || window.innerWidth <= 1024) {
+    stopScene("hero");
     return;
   }
-  if (window.innerWidth > 1024) {
-    if (!cleanupParking50) {
-      cleanupParking50 = "pending";
-      mountParking50D3Scene(parkingCanvas, {
-        cars: state.D2_xe || [],
-        sucChua: state.D11_baiDo?.sucChua || 50,
-        selectedBayRef: uiState.selectedBayRef,
-        onSelectBay: (bay) => ctx.setSelectedBay(bay),
-      }).then((fn) => {
-        if (cleanupParking50 === "pending") cleanupParking50 = fn;
-        else if (typeof fn === "function") fn();
-      });
-    }
-  } else if (cleanupParking50) {
-    if (typeof cleanupParking50 === "function") cleanupParking50();
-    cleanupParking50 = null;
+  if (sceneMounts.hero?.canvas === canvas) return;
+  startScene("hero", canvas, "mountHero3DScene", { pausedRef: uiState.heroPausedRef });
+}
+
+function syncParking3DBreakpoint(state, ctx) {
+  const canvas = document.getElementById("parking-50-canvas");
+  if (!canvas || window.innerWidth <= 1024) {
+    stopScene("parking");
+    return;
   }
+  if (sceneMounts.parking?.canvas === canvas) return;
+  startScene("parking", canvas, "mountParking50D3Scene", {
+    cars: state.D2_xe || [],
+    sucChua: state.D11_baiDo?.sucChua || 50,
+    selectedBayRef: uiState.selectedBayRef,
+    onSelectBay: (bay) => ctx.setSelectedBay(bay),
+  });
 }
 
 function mount3DIfPresent(state, ctx) {
   lastCtxForParking = ctx;
-  const heroCanvas = document.getElementById("hero-3d-canvas");
-  if (heroCanvas && !cleanupHero) {
-    cleanupHero = "pending";
-    mountHero3DScene(heroCanvas, { pausedRef: uiState.heroPausedRef }).then((fn) => {
-      if (cleanupHero === "pending") cleanupHero = fn;
-      else if (typeof fn === "function") fn();
-    });
-  }
+  syncHero3DBreakpoint();
   syncParking3DBreakpoint(state, ctx);
 }
 
@@ -555,10 +539,7 @@ function renderApp() {
 async function refreshState() {
   const res = await api.bootstrap();
   if (res && res.ok) {
-    if (typeof cleanupParking50 === "function") {
-      cleanupParking50();
-      cleanupParking50 = null;
-    }
+    stopScene("parking");
     uiState.data = res;
     renderApp();
   } else {
@@ -592,6 +573,7 @@ async function init() {
     window.addEventListener("popstate", renderApp);
   }
   window.addEventListener("resize", () => {
+    syncHero3DBreakpoint();
     if (uiState.data && lastCtxForParking) {
       syncParking3DBreakpoint(uiState.data, lastCtxForParking);
     }

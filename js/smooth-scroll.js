@@ -1,4 +1,10 @@
 async function initSmoothScroll() {
+  const header = document.querySelector(".site-header-wrap");
+  if (header) {
+    const syncHeaderOffset = () => document.documentElement.style.setProperty("--header-scroll-offset", `${header.getBoundingClientRect().bottom + 12}px`);
+    syncHeaderOffset();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncHeaderOffset).observe(header);
+  }
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   try {
     const mod = await import("/assets/vendor/lenis.mjs");
@@ -27,7 +33,8 @@ async function initSmoothScroll() {
       const target = document.getElementById(href.slice(1));
       if (!target) return;
       e.preventDefault();
-      lenis.scrollTo(target, { offset: -84 });
+      const headerBottom = document.querySelector(".site-header-wrap")?.getBoundingClientRect().bottom || 72;
+      lenis.scrollTo(target, { offset: -(headerBottom + 12) });
     });
   } catch {
     document.addEventListener("click", (e) => {
