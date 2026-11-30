@@ -3,10 +3,10 @@ let gltfLoaderPromise = null;
 
 const texCache = {
   asphalt: null,
+  asphaltDay: null,
   paver: null,
   bark: null,
   groundPool: null,
-  rainSprite: null,
   arrow: null,
   facadeMain: null,
   facadeUrban: null,
@@ -59,8 +59,9 @@ function packRGBA(r, g, b, a = 255) {
   return ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);
 }
 
-function getAsphaltTexture(THREE, repeatX = 8, repeatY = 6, maxAniso = 2) {
-  if (!texCache.asphalt) {
+function getAsphaltTexture(THREE, repeatX = 8, repeatY = 6, maxAniso = 2, daylight = false) {
+  const key = daylight ? "asphaltDay" : "asphalt";
+  if (!texCache[key]) {
     const size = 256;
     const canvas = document.createElement("canvas");
     canvas.width = size;
@@ -72,12 +73,14 @@ function getAsphaltTexture(THREE, repeatX = 8, repeatY = 6, maxAniso = 2) {
 
     for (let i = 0; i < buf.length; i++) {
       const n = rand();
-      const base = n > 0.88 ? 46 + Math.floor(rand() * 14) : 25 + Math.floor(rand() * 16);
+      const base = daylight
+        ? 48 + Math.floor(rand() * 23)
+        : n > 0.88 ? 46 + Math.floor(rand() * 14) : 25 + Math.floor(rand() * 16);
       buf[i] = packRGBA(base, base + 2, base + 6, 255);
     }
     ctx.putImageData(img, 0, 0);
 
-    for (let p = 0; p < 16; p++) {
+    for (let p = 0; p < (daylight ? 0 : 16); p++) {
       const px = rand() * size;
       const py = rand() * size;
       const pr = 14 + rand() * 28;
@@ -94,10 +97,10 @@ function getAsphaltTexture(THREE, repeatX = 8, repeatY = 6, maxAniso = 2) {
     baseTex.anisotropy = maxAniso;
     if (THREE.SRGBColorSpace) baseTex.colorSpace = THREE.SRGBColorSpace;
     baseTex.userData = { sharedCache: true };
-    texCache.asphalt = baseTex;
+    texCache[key] = baseTex;
   }
 
-  const tex = texCache.asphalt.clone();
+  const tex = texCache[key].clone();
   tex.needsUpdate = true;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = maxAniso;
@@ -304,6 +307,52 @@ function getFacadeTextures(THREE, key, floors = 6, bays = 8, seed = 7721) {
   return texCache[key];
 }
 
+function getDayFacadeTexture(THREE, key, floors, bays, seed) {
+  if (texCache[key]) return texCache[key];
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  const rand = seededRand(seed);
+  const cellWidth = canvas.width / bays;
+  const cellHeight = canvas.height / floors;
+  ctx.fillStyle = "#cbd2d6";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let floor = 0; floor < floors; floor++) {
+    ctx.fillStyle = "#a8b2bb";
+    ctx.fillRect(0, floor * cellHeight, canvas.width, 2);
+    for (let bay = 0; bay < bays; bay++) {
+      const x = bay * cellWidth + 4;
+      const y = floor * cellHeight + 5;
+      const w = cellWidth - 8;
+      const h = cellHeight - 10;
+      const glass = ctx.createLinearGradient(x, y, x + w * 0.25, y + h);
+      glass.addColorStop(0, "#a9d3e5");
+      glass.addColorStop(0.52, "#79a7bd");
+      glass.addColorStop(1, "#4d7188");
+      ctx.fillStyle = glass;
+      ctx.fillRect(x, y, w, h);
+      if (rand() > 0.38) {
+        ctx.fillStyle = "rgba(230, 233, 218, 0.6)";
+        ctx.fillRect(x + 1, y, w * (0.12 + rand() * 0.18), h);
+      }
+      ctx.fillStyle = "rgba(237, 248, 255, 0.3)";
+      ctx.fillRect(x + w * 0.64, y, w * 0.08, h);
+      ctx.strokeStyle = "#536b7a";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#647784";
+      ctx.fillRect(x + w * 0.48, y, 1, h);
+      ctx.fillRect(x, y + h * 0.58, w, 1);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.userData = { sharedCache: true };
+  texCache[key] = texture;
+  return texture;
+}
+
 function getGroundPoolTexture(THREE) {
   if (!texCache.groundPool) {
     const size = 128;
@@ -324,28 +373,6 @@ function getGroundPoolTexture(THREE) {
     texCache.groundPool = tex;
   }
   return texCache.groundPool;
-}
-
-function getRainDropSprite(THREE) {
-  if (!texCache.rainSprite) {
-    const size = 32;
-    const c = document.createElement("canvas");
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext("2d");
-    const cx = size * 0.5;
-    const g = ctx.createRadialGradient(cx, cx, 1, cx, cx, cx);
-    g.addColorStop(0, "rgba(224, 242, 254, 0.95)");
-    g.addColorStop(0.5, "rgba(186, 230, 253, 0.55)");
-    g.addColorStop(1, "rgba(186, 230, 253, 0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
-    const tex = new THREE.CanvasTexture(c);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    tex.userData = { sharedCache: true };
-    texCache.rainSprite = tex;
-  }
-  return texCache.rainSprite;
 }
 
 function getBayStencilTexture(THREE, label = "A-01") {
@@ -394,47 +421,63 @@ function getLaneArrowTexture(THREE) {
   return texCache.arrow;
 }
 
-function createProceduralNightEnv(THREE, renderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x090d16);
+function createProceduralDayEnv(THREE, renderer) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, "#76b9e7");
+  sky.addColorStop(0.43, "#d2eafa");
+  sky.addColorStop(0.5, "#e3edf1");
+  sky.addColorStop(0.56, "#a0a695");
+  sky.addColorStop(1, "#666f63");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+  const generator = new THREE.PMREMGenerator(renderer);
+  const target = generator.fromEquirectangular(texture);
+  texture.dispose();
+  generator.dispose();
+  return { envMap: target.texture, dispose: () => target.dispose() };
+}
 
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(40, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0x0d1424, side: THREE.BackSide }),
-  );
-  envScene.add(skyDome);
-
-  const horizonGlow = new THREE.Mesh(
-    new THREE.CylinderGeometry(35, 35, 8, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x1d2b48, side: THREE.BackSide }),
-  );
-  horizonGlow.position.y = 2;
-  envScene.add(horizonGlow);
-
-  const panelSpecs = [
-    [10, 14, 8, 5, 2, 0xffedd5],
-    [-12, 12, -8, 6, 2.5, 0xbae6fd],
-    [0, 18, -10, 8, 2.5, 0xfef3c7],
-    [-8, 9, 12, 4, 2, 0x93c5fd],
-  ];
-  for (const [px, py, pz, pw, ph, col] of panelSpecs) {
-    const panel = new THREE.Mesh(
-      new THREE.PlaneGeometry(pw, ph),
-      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }),
-    );
-    panel.position.set(px, py, pz);
-    panel.lookAt(0, 0, 0);
-    envScene.add(panel);
-  }
-
-  const rt = pmrem.fromScene(envScene, 0.04);
-  pmrem.dispose();
-  envScene.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+function limitModelTextureSize(model, maxSize = 1024) {
+  const textures = new Set();
+  model.traverse((object) => {
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (!material) continue;
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) textures.add(value);
+      }
+    }
   });
-  return { envMap: rt.texture, dispose: () => rt.dispose() };
+  const images = new Map(Array.from(textures, (texture) => [texture, texture.image]));
+  const resized = new Map();
+  for (const [texture, image] of images) {
+    const width = image?.width || 0;
+    const height = image?.height || 0;
+    if (Math.max(width, height) <= maxSize) continue;
+    if (!resized.has(image)) {
+      const scale = maxSize / Math.max(width, height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      resized.set(image, canvas);
+    }
+    texture.image = resized.get(image);
+    texture.needsUpdate = true;
+  }
+  for (const image of resized.keys()) {
+    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+  }
 }
 
 function getCompactCarGeometries(THREE) {
@@ -622,7 +665,7 @@ function buildNightTree(THREE, barkTex, seed = 101) {
   return tree;
 }
 
-function buildStreetlight(THREE, groundPoolTex, spotIntensity = 52) {
+function buildStreetlight(THREE, groundPoolTex, spotIntensity = 52, daylight = false) {
   const poleGroup = new THREE.Group();
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0x20252e,
@@ -651,29 +694,31 @@ function buildStreetlight(THREE, groundPoolTex, spotIntensity = 52) {
   const bulb = new THREE.Mesh(
     new THREE.BoxGeometry(0.44, 0.03, 0.2),
     new THREE.MeshStandardMaterial({
-      color: 0xfff7ed,
-      emissive: 0xffd89b,
-      emissiveIntensity: 3.8,
+      color: daylight ? 0xc5d2da : 0xfff7ed,
+      emissive: daylight ? 0x000000 : 0xffd89b,
+      emissiveIntensity: daylight ? 0 : 3.8,
     }),
   );
   bulb.position.set(1.42, 5.75, 0);
   poleGroup.add(bulb);
 
-  const groundPool = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.8, 5.2),
-    new THREE.MeshBasicMaterial({
-      map: groundPoolTex,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  groundPool.rotation.x = -Math.PI / 2;
-  groundPool.position.set(1.42, -0.144, 0);
-  poleGroup.add(groundPool);
+  if (!daylight) {
+    const groundPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.8, 5.2),
+      new THREE.MeshBasicMaterial({
+        map: groundPoolTex,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    groundPool.rotation.x = -Math.PI / 2;
+    groundPool.position.set(1.42, -0.144, 0);
+    poleGroup.add(groundPool);
+  }
 
-  if (spotIntensity > 0) {
+  if (!daylight && spotIntensity > 0) {
     const spot = new THREE.SpotLight(0xffe6bd, spotIntensity, 22, Math.PI * 0.34, 0.65, 1.2);
     spot.position.set(1.42, 5.7, 0);
     spot.castShadow = false;
@@ -685,6 +730,13 @@ function buildStreetlight(THREE, groundPoolTex, spotIntensity = 52) {
     poleGroup.add(spot);
   }
 
+  if (daylight) {
+    poleGroup.traverse((object) => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+  }
   return poleGroup;
 }
 
@@ -785,7 +837,7 @@ function disposeSceneResources(scene) {
   for (const bitmap of bitmaps) bitmap.close();
 }
 
-export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, signal } = {}) {
+export async function mountHero3DScene(canvas, { signal } = {}) {
   if (!canvas || signal?.aborted) return () => {};
   canvas.removeAttribute("data-scene-ready");
   const THREE = await getThree();
@@ -793,8 +845,6 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   if (!THREE) return mountHeroFallback2D(canvas);
 
   let disposed = false;
-  const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  let reducedMotion = motionPreference?.matches || false;
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -802,7 +852,6 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     return mountHeroFallback2D(canvas);
   }
 
-  const isCompactViewport = window.innerWidth <= 1024;
   canvas.style.pointerEvents = "none";
   canvas.style.userSelect = "none";
   renderer.shadowMap.enabled = true;
@@ -810,57 +859,55 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.24;
+  renderer.toneMappingExposure = 1.0;
 
   const maxAniso = Math.min(2, renderer.capabilities?.getMaxAnisotropy?.() || 2);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x050505);
-  scene.fog = new THREE.FogExp2(0x050505, 0.012);
+  scene.background = new THREE.Color(0xb9ddf2);
+  scene.fog = new THREE.Fog(0xd6e7ee, 45, 120);
 
-  const envBundle = createProceduralNightEnv(THREE, renderer);
+  const envBundle = createProceduralDayEnv(THREE, renderer);
   scene.environment = envBundle.envMap;
 
   const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 140);
   camera.position.set(5.6, 2.65, 8.35);
   camera.lookAt(0.35, 0.85, -0.35);
 
-  scene.add(new THREE.HemisphereLight(0x94a3b8, 0x0b0d12, 1.05));
+  scene.add(new THREE.HemisphereLight(0xcfe9ff, 0x79836b, 1.6));
 
-  const keyLight = new THREE.DirectionalLight(0xffe9c8, 1.75);
-  keyLight.position.set(6, 12, 8);
+  const keyLight = new THREE.DirectionalLight(0xfff5e5, 3.0);
+  keyLight.position.set(-3.5, 18, 7);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(512, 512);
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.bias = -0.00035;
+  keyLight.shadow.normalBias = 0.025;
   keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 36;
-  keyLight.shadow.camera.left = -10;
-  keyLight.shadow.camera.right = 10;
-  keyLight.shadow.camera.top = 10;
-  keyLight.shadow.camera.bottom = -10;
+  keyLight.shadow.camera.far = 60;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 13;
+  keyLight.shadow.camera.bottom = -13;
   scene.add(keyLight);
-
-  const moonLight = new THREE.DirectionalLight(0x93c5fd, 1.35);
-  moonLight.position.set(-10, 13, 9);
-  scene.add(moonLight);
 
   const world = new THREE.Group();
   world.position.set(0.95, -0.15, 0);
   world.rotation.y = -0.14;
   scene.add(world);
 
-  const asphaltMap = getAsphaltTexture(THREE, 21, 8, maxAniso);
+  const asphaltMap = getAsphaltTexture(THREE, 21, 8, maxAniso, true);
   const paverMap = getPaverTexture(THREE, 38, 4, maxAniso);
   const barkTex = getBarkTexture(THREE);
-  const facadeTexMain = getFacadeTextures(THREE, "facadeMain", 6, 8, 7721);
-  const facadeTexSide = getFacadeTextures(THREE, "facadeUrban", 5, 6, 4419);
-  const groundPoolTex = getGroundPoolTexture(THREE);
-  const rainSpriteTex = getRainDropSprite(THREE);
+  asphaltMap.userData = {};
+  paverMap.userData = {};
+  const facadeTexMain = getDayFacadeTexture(THREE, "facadeDayMain", 6, 8, 7721);
+  const facadeTexSide = getDayFacadeTexture(THREE, "facadeDayUrban", 5, 6, 4419);
 
   const asphaltMat = new THREE.MeshStandardMaterial({
     map: asphaltMap,
-    roughness: 0.24,
-    metalness: 0.34,
-    envMapIntensity: 1.35,
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
   });
 
   const slabEdgeMat = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.9 });
@@ -878,8 +925,9 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
 
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: paverMap,
-    roughness: 0.56,
-    metalness: 0.14,
+    roughness: 0.92,
+    metalness: 0.0,
+    color: 0xc3c8ca,
   });
   const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(76.0, 0.16, 4.4), sidewalkMat);
   sidewalk.position.set(-2.0, 0.08, -4.6);
@@ -939,33 +987,27 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     world.add(yellowBand);
   }
 
-  const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.82 });
+  const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0xc5cbd0, roughness: 0.82 });
   const facadeMatMain = new THREE.MeshStandardMaterial({
-    map: facadeTexMain.map,
-    emissiveMap: facadeTexMain.emissiveMap,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 1.0,
-    roughness: 0.3,
-    metalness: 0.55,
+    map: facadeTexMain,
+    roughness: 0.45,
+    metalness: 0.18,
   });
   const facadeMatSide = new THREE.MeshStandardMaterial({
-    map: facadeTexSide.map,
-    emissiveMap: facadeTexSide.emissiveMap,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.88,
-    roughness: 0.35,
-    metalness: 0.45,
+    map: facadeTexSide,
+    roughness: 0.52,
+    metalness: 0.14,
   });
 
   const buildingGroup = new THREE.Group();
   buildingGroup.position.set(-1.1, 0, -7.8);
   const detailGeo = new THREE.BoxGeometry(1, 1, 1);
   const detailMaterials = {
-    stone: new THREE.MeshStandardMaterial({ color: 0x3a424d, roughness: 0.72 }),
+    stone: new THREE.MeshStandardMaterial({ color: 0xa2acb6, roughness: 0.82 }),
     metal: new THREE.MeshStandardMaterial({ color: 0x151c26, metalness: 0.65, roughness: 0.32 }),
     planter: new THREE.MeshStandardMaterial({ color: 0x73574a, roughness: 0.9 }),
     green: new THREE.MeshStandardMaterial({ color: 0x315b3b, roughness: 0.84 }),
-    warm: new THREE.MeshStandardMaterial({ color: 0xf6d8a3, emissive: 0xffcd82, emissiveIntensity: 0.95 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x85b1c8, roughness: 0.4, metalness: 0.14 }),
   };
   const detailSpecs = Object.fromEntries(Object.keys(detailMaterials).map((key) => [key, []]));
   const detailBox = (material, x, y, z, w, h, d) => detailSpecs[material].push([x, y, z, w, h, d]);
@@ -979,6 +1021,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     concreteWallMat,
   ]);
   tower.position.set(0, 5.3, 0);
+  tower.castShadow = true;
   tower.receiveShadow = true;
   buildingGroup.add(tower);
 
@@ -1003,7 +1046,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
       rail.position.set(bx, by + 0.25, 2.68);
       buildingGroup.add(rail);
       detailBox("metal", bx, by + 0.48, 2.68, 2.64, 0.035, 0.06);
-      detailBox("warm", bx, by - 0.065, 2.55, 2.35, 0.025, 0.04);
+      detailBox("glass", bx, by - 0.065, 2.55, 2.35, 0.025, 0.04);
       detailBox("planter", bx + 0.65, by + 0.15, 2.39, 0.65, 0.24, 0.3);
       for (let p = 0; p < 4; p++) {
         detailBox("green", bx + 0.42 + p * 0.15, by + 0.34 + (p % 2) * 0.08, 2.41, 0.17, 0.23, 0.25);
@@ -1015,12 +1058,12 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   canopy.position.set(-1.6, 2.45, 2.75);
   buildingGroup.add(canopy);
 
-  const canopyGlow = new THREE.Mesh(
+  const canopySoffit = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 0.04, 0.95),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 1.5 }),
+    new THREE.MeshStandardMaterial({ color: 0xc5cbd0, roughness: 0.85 }),
   );
-  canopyGlow.position.set(-1.6, 2.37, 2.7);
-  buildingGroup.add(canopyGlow);
+  canopySoffit.position.set(-1.6, 2.37, 2.7);
+  buildingGroup.add(canopySoffit);
 
   for (const fy of [1.8, 3.55, 5.3, 7.05, 8.8, 10.45]) {
     detailBox("stone", 0, fy, 2.13, 12.48, 0.1, 0.12);
@@ -1029,7 +1072,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     detailBox("stone", fx, 5.3, 2.15, 0.11, 10.6, 0.15);
   }
   detailBox("metal", -1.6, 1.22, 2.16, 3.2, 2.4, 0.12);
-  detailBox("warm", -1.6, 1.22, 2.24, 2.9, 2.22, 0.04);
+  detailBox("glass", -1.6, 1.22, 2.24, 2.9, 2.22, 0.04);
   for (const fx of [-3.05, -1.6, -0.15]) {
     detailBox("metal", fx, 1.22, 2.29, 0.055, 2.25, 0.05);
   }
@@ -1039,7 +1082,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   detailBox("stone", -1.6, 0.06, 2.85, 3.9, 0.12, 1.2);
   for (const fx of [-5.55, 1.35, 5.35]) {
     detailBox("metal", fx, 2.1, 2.23, 0.18, 0.5, 0.14);
-    detailBox("warm", fx, 2.1, 2.31, 0.095, 0.34, 0.045);
+    detailBox("glass", fx, 2.1, 2.31, 0.095, 0.34, 0.045);
   }
   for (const fx of [-3.5, -2.55, -0.65, 0.3]) {
     detailBox("metal", fx, 2.45, 2.72, 0.035, 0.15, 1.7);
@@ -1074,9 +1117,9 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   signCanvas.width = 512;
   signCanvas.height = 96;
   const signCtx = signCanvas.getContext("2d");
-  signCtx.fillStyle = "#131c27";
+  signCtx.fillStyle = "#e3e8eb";
   signCtx.fillRect(0, 0, 512, 96);
-  signCtx.fillStyle = "#f5deb9";
+  signCtx.fillStyle = "#24394b";
   signCtx.font = "700 68px sans-serif";
   signCtx.textAlign = "center";
   signCtx.textBaseline = "middle";
@@ -1126,11 +1169,9 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     [32, -16.5, 6.8, 14.0, 5],
   ];
   const skylineMat = new THREE.MeshStandardMaterial({
-    map: facadeTexSide.map,
-    emissiveMap: facadeTexSide.emissiveMap,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.48,
-    roughness: 0.5,
+    map: facadeTexSide,
+    color: 0xa8bbc8,
+    roughness: 0.7,
   });
   for (const [sx, sz, sw, sh, sd] of skylineSpecs) {
     const towerBg = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), skylineMat);
@@ -1168,22 +1209,22 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     world.add(planterGroup);
   }
 
-  const poleFarLeft = buildStreetlight(THREE, groundPoolTex, 40);
+  const poleFarLeft = buildStreetlight(THREE, null, 0, true);
   poleFarLeft.position.set(-14.2, 0.16, -3.05);
   poleFarLeft.rotation.y = -Math.PI / 2;
   world.add(poleFarLeft);
 
-  const poleLeft = buildStreetlight(THREE, groundPoolTex, 26);
+  const poleLeft = buildStreetlight(THREE, null, 0, true);
   poleLeft.position.set(-7.9, 0.16, -2.75);
   poleLeft.rotation.y = -Math.PI / 2;
   world.add(poleLeft);
 
-  const poleMain = buildStreetlight(THREE, groundPoolTex, 54);
+  const poleMain = buildStreetlight(THREE, null, 0, true);
   poleMain.position.set(-1.35, 0.16, -2.75);
   poleMain.rotation.y = -Math.PI / 2;
   world.add(poleMain);
 
-  const poleRight = buildStreetlight(THREE, groundPoolTex, 48);
+  const poleRight = buildStreetlight(THREE, null, 0, true);
   poleRight.position.set(5.45, 0.16, -2.75);
   poleRight.rotation.y = -Math.PI / 2;
   world.add(poleRight);
@@ -1192,153 +1233,27 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   carMount.position.set(0, 0.01, 0.55);
   world.add(carMount);
 
-  const rainRand = seededRand(8842);
-  const dropCount = isCompactViewport ? 280 : 680;
-  const rainPos = new Float32Array(dropCount * 6);
-  const rainVelY = new Float32Array(dropCount);
-  const rainLen = new Float32Array(dropCount);
-  const rainVx = -0.36;
-
-  for (let i = 0; i < dropCount; i++) {
-    const x = -24.0 + rainRand() * 44.0;
-    const y = 0.02 + rainRand() * 10.48;
-    const z = -6.5 + rainRand() * 13.8;
-    const vy = -(7.5 + rainRand() * 3.0);
-    const len = 0.22 + rainRand() * 0.2;
-    const sx = (rainVx / Math.abs(vy)) * len;
-    rainVelY[i] = vy;
-    rainLen[i] = len;
-
-    const base = i * 6;
-    rainPos[base] = x;
-    rainPos[base + 1] = y;
-    rainPos[base + 2] = z;
-    rainPos[base + 3] = x - sx;
-    rainPos[base + 4] = y + len;
-    rainPos[base + 5] = z;
-  }
-
-  const rainGeo = new THREE.BufferGeometry();
-  const rainAttr = new THREE.BufferAttribute(rainPos, 3);
-  rainAttr.setUsage(THREE.DynamicDrawUsage);
-  rainGeo.setAttribute("position", rainAttr);
-  const rainMesh = new THREE.LineSegments(
-    rainGeo,
-    new THREE.LineBasicMaterial({
-      color: 0xdbeafe,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  rainMesh.frustumCulled = false;
-  world.add(rainMesh);
-
-  const splashSlotCount = isCompactViewport ? 48 : 96;
-  const dropletsPerSplash = 5;
-  const splashVertCount = splashSlotCount * dropletsPerSplash;
-  const splashPos = new Float32Array(splashVertCount * 3);
-  const splashVel = new Float32Array(splashVertCount * 3);
-  const splashColor = new Float32Array(splashVertCount * 3);
-  const splashAge = new Float32Array(splashVertCount);
-  const splashDuration = new Float32Array(splashVertCount);
-  const splashActive = new Uint8Array(splashVertCount);
-  for (let i = 0; i < splashVertCount; i++) {
-    splashPos[i * 3 + 1] = -50;
-  }
-  const splashGeo = new THREE.BufferGeometry();
-  const splashAttr = new THREE.BufferAttribute(splashPos, 3);
-  splashAttr.setUsage(THREE.DynamicDrawUsage);
-  splashGeo.setAttribute("position", splashAttr);
-  const splashColorAttr = new THREE.BufferAttribute(splashColor, 3);
-  splashColorAttr.setUsage(THREE.DynamicDrawUsage);
-  splashGeo.setAttribute("color", splashColorAttr);
-  const splashPoints = new THREE.Points(
-    splashGeo,
-    new THREE.PointsMaterial({
-      map: rainSpriteTex,
-      size: 0.06,
-      transparent: true,
-      opacity: 0.75,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexColors: true,
-    }),
-  );
-  splashPoints.frustumCulled = false;
-  world.add(splashPoints);
-
-  const rippleCount = 24;
-  const rippleGeo = new THREE.RingGeometry(0.03, 0.055, 16);
-  rippleGeo.rotateX(-Math.PI / 2);
-  const rippleMat = new THREE.MeshBasicMaterial({
-    color: 0xbfdbfe,
-    transparent: true,
-    opacity: 0.34,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const rippleMesh = new THREE.InstancedMesh(rippleGeo, rippleMat, rippleCount);
-  rippleMesh.frustumCulled = false;
-  const rippleLife = new Float32Array(rippleCount);
-  const rippleOriginX = new Float32Array(rippleCount);
-  const rippleOriginZ = new Float32Array(rippleCount);
-  const dummyObj = new THREE.Object3D();
-  const tempColor = new THREE.Color();
-  for (let r = 0; r < rippleCount; r++) {
-    rippleLife[r] = -1;
-    dummyObj.position.set(0, -50, 0);
-    dummyObj.scale.setScalar(0.001);
-    dummyObj.updateMatrix();
-    rippleMesh.setMatrixAt(r, dummyObj.matrix);
-    rippleMesh.setColorAt(r, tempColor.setRGB(0, 0, 0));
-  }
-  rippleMesh.instanceMatrix.needsUpdate = true;
-  if (rippleMesh.instanceColor) rippleMesh.instanceColor.needsUpdate = true;
-  world.add(rippleMesh);
-
-  let nextSplashSlot = 0;
-  let nextRippleSlot = 0;
-  let splashBudget = 0;
-
-  const spawnSplashAndRipple = (hx, hz) => {
-    const startIdx = nextSplashSlot * dropletsPerSplash;
-    nextSplashSlot = (nextSplashSlot + 1) % splashSlotCount;
-    for (let k = 0; k < dropletsPerSplash; k++) {
-      const idx = startIdx + k;
-      const p3 = idx * 3;
-      const ang = (k / dropletsPerSplash) * Math.PI * 2 + rainRand() * 0.6;
-      const spd = 0.25 + rainRand() * 0.55;
-      splashPos[p3] = hx;
-      splashPos[p3 + 1] = 0.02;
-      splashPos[p3 + 2] = hz;
-      splashVel[p3] = Math.cos(ang) * spd;
-      splashVel[p3 + 1] = 0.9 + rainRand() * 0.85;
-      splashVel[p3 + 2] = Math.sin(ang) * spd;
-      splashAge[idx] = 0;
-      splashDuration[idx] = (2 * splashVel[p3 + 1]) / 9.8;
-      splashColor[p3] = 0.7;
-      splashColor[p3 + 1] = 0.85;
-      splashColor[p3 + 2] = 1;
-      splashActive[idx] = 1;
-    }
-
-    const rIdx = nextRippleSlot;
-    nextRippleSlot = (nextRippleSlot + 1) % rippleCount;
-    rippleLife[rIdx] = 0.001;
-    rippleOriginX[rIdx] = hx;
-    rippleOriginZ[rIdx] = hz;
-  };
-
   let sceneReady = false;
+  let isVisible = true;
+  let dirty = true;
+  let rafId = 0;
   let renderWidth = 0;
   let renderHeight = 0;
   let renderPixelRatio = 0;
 
   const renderOnce = () => {
-    if (disposed || !sceneReady || !canvas.isConnected) return;
+    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || !dirty) return;
     renderer.render(scene, camera);
+    dirty = false;
+    canvas.dataset.sceneReady = "true";
+  };
+
+  const requestRender = () => {
+    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || !dirty || rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      renderOnce();
+    });
   };
 
   const resize = () => {
@@ -1354,129 +1269,11 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderOnce();
+    dirty = true;
+    requestRender();
   };
   resize();
   window.addEventListener("resize", resize);
-
-  let rafId = 0;
-  let isVisible = true;
-  let lastTime = performance.now();
-  let nextFrameTime = lastTime;
-  const frameInterval = 1000 / 30;
-
-  const resumeAnimation = () => {
-    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || rafId || reducedMotion) return;
-    lastTime = performance.now();
-    nextFrameTime = lastTime + frameInterval;
-    rafId = requestAnimationFrame(tick);
-  };
-
-  const tick = (now) => {
-    rafId = 0;
-    if (disposed || !sceneReady || !canvas.isConnected || !isVisible || document.hidden || reducedMotion) return;
-    if (now + 0.5 < nextFrameTime) {
-      rafId = requestAnimationFrame(tick);
-      return;
-    }
-    nextFrameTime += frameInterval;
-    if (nextFrameTime <= now) nextFrameTime = now + frameInterval;
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
-    const splashDt = dt * 0.8;
-    lastTime = now;
-    if (pausedRef.paused) {
-      rafId = requestAnimationFrame(tick);
-      return;
-    }
-
-    splashBudget = Math.min(6, splashBudget + dt * (isCompactViewport ? 34 : 68));
-    for (let i = 0; i < dropCount; i++) {
-      const base = i * 6;
-      const vy = rainVelY[i];
-      let x = rainPos[base] + rainVx * dt;
-      let y = rainPos[base + 1] + vy * dt;
-      let z = rainPos[base + 2];
-
-      const surfaceY = z < -2.38 ? 0.18 : 0.02;
-      if (y <= surfaceY) {
-        const overCar = x > -2.4 && x < 2.4 && z > -0.8 && z < 1.9;
-        if (!overCar && splashBudget >= 1 && x >= -19.0 && x <= 16.0 && z >= -2.25 && z <= 6.2) {
-          const hitTime = Math.max(0, (rainPos[base + 1] - surfaceY) / -vy);
-          const hitX = rainPos[base] + rainVx * hitTime;
-          spawnSplashAndRipple(hitX, z);
-          splashBudget -= 1;
-        }
-        x = -24.0 + rainRand() * 44.0;
-        y = 9.5 + rainRand() * 1.6;
-        z = -6.5 + rainRand() * 13.8;
-      }
-
-      const len = rainLen[i];
-      const sx = (rainVx / Math.abs(vy)) * len;
-      rainPos[base] = x;
-      rainPos[base + 1] = y;
-      rainPos[base + 2] = z;
-      rainPos[base + 3] = x - sx;
-      rainPos[base + 4] = y + len;
-      rainPos[base + 5] = z;
-    }
-    rainAttr.needsUpdate = true;
-
-    let splashDirty = false;
-    for (let i = 0; i < splashVertCount; i++) {
-      if (!splashActive[i]) continue;
-      splashDirty = true;
-      const p3 = i * 3;
-      splashAge[i] += splashDt;
-      const age = splashAge[i];
-      const fade = Math.max(0, 1 - age / splashDuration[i]);
-      splashPos[p3] += splashVel[p3] * splashDt;
-      splashPos[p3 + 1] = 0.02 + splashVel[p3 + 1] * age - 4.9 * age * age;
-      splashPos[p3 + 2] += splashVel[p3 + 2] * splashDt;
-      splashColor[p3] = fade * 0.7;
-      splashColor[p3 + 1] = fade * 0.85;
-      splashColor[p3 + 2] = fade;
-      if (age >= splashDuration[i]) {
-        splashActive[i] = 0;
-        splashPos[p3 + 1] = -50;
-      }
-    }
-    if (splashDirty) {
-      splashAttr.needsUpdate = true;
-      splashColorAttr.needsUpdate = true;
-    }
-
-    let rippleDirty = false;
-    for (let r = 0; r < rippleCount; r++) {
-      if (rippleLife[r] <= 0) continue;
-      rippleDirty = true;
-      rippleLife[r] += dt;
-      const prog = rippleLife[r] / 0.75;
-      if (prog >= 1) {
-        rippleLife[r] = -1;
-        dummyObj.position.set(0, -50, 0);
-        dummyObj.scale.setScalar(0.001);
-        dummyObj.updateMatrix();
-        rippleMesh.setMatrixAt(r, dummyObj.matrix);
-        rippleMesh.setColorAt(r, tempColor.setRGB(0, 0, 0));
-      } else {
-        const sc = 1.0 + prog * 3.8;
-        const fade = (1 - prog) * 0.58;
-        dummyObj.position.set(rippleOriginX[r], 0.019, rippleOriginZ[r]);
-        dummyObj.scale.setScalar(sc);
-        dummyObj.updateMatrix();
-        rippleMesh.setMatrixAt(r, dummyObj.matrix);
-        rippleMesh.setColorAt(r, tempColor.setRGB(fade * 0.75, fade * 0.86, fade));
-      }
-    }
-    if (rippleDirty) {
-      rippleMesh.instanceMatrix.needsUpdate = true;
-      if (rippleMesh.instanceColor) rippleMesh.instanceColor.needsUpdate = true;
-    }
-
-    renderer.render(scene, camera);
-    rafId = requestAnimationFrame(tick);
-  };
 
   let observer = null;
   if (typeof IntersectionObserver !== "undefined") {
@@ -1484,7 +1281,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
       ([entry]) => {
         isVisible = entry.isIntersecting;
         if (isVisible) {
-          resumeAnimation();
+          requestRender();
         } else if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
@@ -1495,24 +1292,14 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     observer.observe(canvas);
   }
   const onVisibilityChange = () => {
-    if (document.hidden || !isVisible) {
+    if (document.hidden) {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     } else {
-      resumeAnimation();
-    }
-  };
-  const onMotionChange = () => {
-    reducedMotion = motionPreference.matches;
-    if (reducedMotion) {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-    } else {
-      resumeAnimation();
+      requestRender();
     }
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
-  motionPreference?.addEventListener?.("change", onMotionChange);
 
   const cleanup = () => {
     if (disposed) return;
@@ -1523,8 +1310,8 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     if (observer) observer.disconnect();
     window.removeEventListener("resize", resize);
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    motionPreference?.removeEventListener?.("change", onMotionChange);
     disposeSceneResources(scene);
+    keyLight.shadow.dispose();
     envBundle.dispose();
     renderer.setSize(1, 1, false);
     renderer.dispose();
@@ -1540,7 +1327,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
   if (LoaderCtor) {
     try {
       const loader = new LoaderCtor();
-      const response = await fetch("/assets/images/porschecarreragt2004.glb", { signal });
+      const response = await fetch("/assets/images/porschecarreragt2004.glb?v=16", { signal });
       if (!response.ok) throw new Error(`Hero model request failed: ${response.status}`);
       const buffer = await response.arrayBuffer();
       if (disposed || signal?.aborted) return cleanup;
@@ -1551,6 +1338,7 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
       }
       if (!disposed && gltf?.scene) {
         const model = gltf.scene;
+        limitModelTextureSize(model);
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
         box.getSize(size);
@@ -1579,7 +1367,8 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (!m) continue;
-              m.envMapIntensity = 1.45;
+              m.envMapIntensity = 0.85;
+              if (m.emissive) m.emissiveIntensity = 0;
               for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap"]) {
                 if (m[k]) m[k].anisotropy = maxAniso;
               }
@@ -1609,9 +1398,8 @@ export async function mountHero3DScene(canvas, { pausedRef = { paused: false }, 
     });
     sceneReady = true;
     renderer.shadowMap.needsUpdate = true;
+    dirty = true;
     renderOnce();
-    canvas.dataset.sceneReady = "true";
-    resumeAnimation();
   }
   return cleanup;
 }

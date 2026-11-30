@@ -21,6 +21,55 @@ const filters = {
 
 let boundRef = { state: null, ctx: null };
 const expandedCarDescriptions = new Set();
+const expandedCarTags = new Set();
+let catalogTagGrid = null;
+let catalogTagObserver = null;
+let catalogTagFrame = 0;
+
+function buildCarTag(carTypeId, key, label, className, iconHtml = "") {
+  const tagKey = `${carTypeId}:${key}`;
+  const expanded = expandedCarTags.has(tagKey);
+  return `<button type="button" class="${className} car-tag-toggle" data-car-tag-toggle="${escapeHtml(tagKey)}" aria-expanded="${expanded}"${expanded ? "" : " disabled"}>${iconHtml}<span class="car-tag-text">${escapeHtml(label)}</span></button>`;
+}
+
+function queueCatalogTagUpdate() {
+  if (catalogTagFrame) return;
+  catalogTagFrame = requestAnimationFrame(() => {
+    catalogTagFrame = 0;
+    if (!catalogTagGrid?.isConnected) {
+      catalogTagObserver?.disconnect();
+      catalogTagGrid = null;
+      return;
+    }
+    const measurements = [...catalogTagGrid.querySelectorAll("[data-car-tag-toggle]")].map((button) => {
+      const text = button.querySelector(".car-tag-text");
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      return { button, expanded, label: text.textContent, truncated: text.scrollWidth > text.clientWidth + 1 };
+    });
+    for (const { button, expanded, label, truncated } of measurements) {
+      button.disabled = !expanded && !truncated;
+      if (button.disabled) {
+        button.removeAttribute("aria-expanded");
+        button.removeAttribute("aria-label");
+      } else {
+        button.setAttribute("aria-expanded", String(expanded));
+        button.setAttribute("aria-label", `${expanded ? "Thu gọn" : "Hiển thị đầy đủ"}: ${label}`);
+      }
+    }
+  });
+}
+
+function observeCatalogTags(grid) {
+  catalogTagObserver?.disconnect();
+  catalogTagGrid = grid;
+  if (!grid) return;
+  if (typeof ResizeObserver !== "undefined") {
+    catalogTagObserver = new ResizeObserver(queueCatalogTagUpdate);
+    catalogTagObserver.observe(grid);
+  }
+  queueCatalogTagUpdate();
+  document.fonts?.ready.then(queueCatalogTagUpdate);
+}
 
 function findAvailableCarsCount(state, maLoaiXe, start, end) {
   const busyWindows = state.D8_busyWindows && state.D8_busyWindows.length ? state.D8_busyWindows : state.D8_phieuDatXe || [];
@@ -81,17 +130,17 @@ function buildTypeCardsHtml(state) {
             </div>
             ${t.cauHinh || t.moTaXe ? `<button type="button" class="car-description-toggle" data-car-description-toggle="${escapeHtml(t.maLoaiXe)}" aria-expanded="${descriptionExpanded}" aria-controls="${descriptionId}" aria-label="${descriptionExpanded ? "Thu gọn" : "Xem thêm"} thông tin ${escapeHtml(t.tenLoaiXe)}">${descriptionExpanded ? "Thu gọn" : "Xem thêm"}</button>` : ""}
             <div class="car-specs">
-              <span class="car-spec-item">${fuelIcon} ${escapeHtml(t.nhienLieu)}</span>
-              ${t.hopSo ? `<span class="car-spec-item">${escapeHtml(t.hopSo)}</span>` : ""}
-              ${t.mucTieuThu ? `<span class="car-spec-item">${escapeHtml(t.mucTieuThu)}</span>` : ""}
-              <span class="car-spec-item">${icon("shield", "svg-icon--sm")} Cọc ${escapeHtml(formatVND(t.tienCoc))}</span>
-              <span class="car-spec-item">${icon("steering", "svg-icon--sm")} +TX ${escapeHtml(formatVND(t.phiTaiXeNgay))}/ng</span>
+              ${buildCarTag(t.maLoaiXe, "fuel", t.nhienLieu, "car-spec-item", fuelIcon)}
+              ${t.hopSo ? buildCarTag(t.maLoaiXe, "transmission", t.hopSo, "car-spec-item") : ""}
+              ${t.mucTieuThu ? buildCarTag(t.maLoaiXe, "consumption", t.mucTieuThu, "car-spec-item") : ""}
+              ${buildCarTag(t.maLoaiXe, "deposit", `Cọc ${formatVND(t.tienCoc)}`, "car-spec-item", icon("shield", "svg-icon--sm"))}
+              ${buildCarTag(t.maLoaiXe, "driver", `+TX ${formatVND(t.phiTaiXeNgay)}/ng`, "car-spec-item", icon("steering", "svg-icon--sm"))}
             </div>
             ${
               amenities.length
                 ? `<div class="car-amenities">${amenities
                     .slice(0, 4)
-                    .map((item) => `<span class="car-amenity-tag">${escapeHtml(item)}</span>`)
+                    .map((item, index) => buildCarTag(t.maLoaiXe, `amenity-${index}`, item, "car-amenity-tag"))
                     .join("")}</div>`
                 : ""
             }
@@ -198,10 +247,7 @@ export function renderHomeView(state, ctx) {
   return `
     <section class="hero-section">
       <div class="hero-stage hero-stage-card">
-        <picture class="hero-scene-poster" aria-hidden="true">
-          <source media="(max-width: 640px)" srcset="/assets/images/hero-scene-poster-mobile.webp?v=14" />
-          <img src="/assets/images/hero-scene-poster.webp?v=14" alt="" width="1440" height="1000" fetchpriority="high" decoding="async" />
-        </picture>
+        <div class="hero-scene-poster" aria-hidden="true"></div>
         <canvas id="hero-3d-canvas" class="hero-bg-canvas" aria-hidden="true"></canvas>
         <div class="hero-scrim" aria-hidden="true"></div>
 
@@ -305,6 +351,7 @@ export function renderHomeView(state, ctx) {
 
 export function bindHomeEvents(root, state, ctx) {
   boundRef = { state, ctx };
+  observeCatalogTags(root.querySelector("#catalog-grid"));
   if (root.dataset.homeBound === "1") return;
   root.dataset.homeBound = "1";
 
@@ -321,6 +368,18 @@ export function bindHomeEvents(root, state, ctx) {
   });
 
   root.addEventListener("click", (e) => {
+    const tagBtn = e.target.closest("[data-car-tag-toggle]");
+    if (tagBtn && !tagBtn.disabled) {
+      const expanded = tagBtn.getAttribute("aria-expanded") !== "true";
+      const tagKey = tagBtn.getAttribute("data-car-tag-toggle");
+      if (expanded) expandedCarTags.add(tagKey);
+      else expandedCarTags.delete(tagKey);
+      tagBtn.setAttribute("aria-expanded", String(expanded));
+      tagBtn.setAttribute("aria-label", `${expanded ? "Thu gọn" : "Hiển thị đầy đủ"}: ${tagBtn.querySelector(".car-tag-text").textContent}`);
+      queueCatalogTagUpdate();
+      return;
+    }
+
     const descriptionBtn = e.target.closest("[data-car-description-toggle]");
     if (descriptionBtn) {
       const description = descriptionBtn.closest(".car-body")?.querySelector(".car-description");

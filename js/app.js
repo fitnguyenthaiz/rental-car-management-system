@@ -4,7 +4,7 @@ import { bindPaginationEvents, paginateItems, renderPaginationBar, sortRecentFir
 import { bindAccountSettingsEvents, renderAccountSettingsSection } from "./views/account-settings.js?v=9";
 import { bindAdminEvents, renderAdminView } from "./views/admin-view.js?v=9";
 import { bindCustomerEvents, renderCustomerView } from "./views/customer-view.js?v=9";
-import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=14";
+import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=19";
 import { bindOpsFleetEvents, renderOpsFleetView } from "./views/ops-fleet-view.js?v=9";
 import { bindOpsPeopleEvents, renderOpsPeopleView } from "./views/ops-people-view.js?v=9";
 import { bindOpsRentalEvents, renderOpsRentalView } from "./views/ops-rental-view.js?v=9";
@@ -343,7 +343,7 @@ function renderOpsWrapper(state, ctx, subPage) {
 
 function loadSceneModule() {
   if (!sceneModulePromise) {
-    sceneModulePromise = import("./three-scenes.js?v=15").catch((error) => {
+    sceneModulePromise = import("./three-scenes.js?v=16").catch((error) => {
       sceneModulePromise = null;
       throw error;
     });
