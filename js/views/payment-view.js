@@ -26,7 +26,7 @@ export function renderPaymentEmpty() {
   return '<section class="card payment-empty"><h1>Chưa có yêu cầu thanh toán đang mở</h1><p>Chọn xe và tiếp tục đến trang thanh toán cọc. Phiếu đặt xe và hợp đồng được ghi nhận sau khi nhân viên đối soát cọc. Với hợp đồng đã trả xe, mở tài khoản để thanh toán phần chi phí còn lại.</p><div class="payment-inline-actions"><a class="btn btn-primary" href="/#catalog-section">Chọn xe thuê</a><a class="btn btn-outline" href="/dashboard">Tài khoản của tôi</a></div></section>';
 }
 
-export function renderPaymentPage(payment, config = {}, canConfirm = false, { dashboardUrl = "/dashboard", internal = false } = {}) {
+export function renderPaymentPage(payment, config = {}, canConfirm = false, { dashboardUrl = "/dashboard", queueUrl = "/payment", internal = false } = {}) {
   const p = payment;
   const deposit = p.kind === "deposit";
   const active = ["awaiting_transfer", "awaiting_review"].includes(p.status);
@@ -49,7 +49,7 @@ export function renderPaymentPage(payment, config = {}, canConfirm = false, { da
   } else if (p.status === "confirmed") {
     qrPanel = '<div class="payment-message payment-message--success" role="status"><h2>Thanh toán đã được xác nhận</h2><p>Cửa hàng đã đối soát khoản chuyển tiền của bạn. Không cần chuyển thêm tiền cho yêu cầu này.</p></div>' +
       '<dl class="payment-details">' + detail("Thời điểm xác nhận", date(p.confirmedAt)) + detail("Số tiền", money(p.amount)) + '</dl>' +
-      (internal ? '<a class="btn btn-primary" href="/payment">Về danh sách đối soát</a>' : deposit ? '<p class="payment-review-note">Mở mục Phiếu đặt xe để xem hợp đồng và xác nhận thông tin thuê.</p><a class="btn btn-primary" href="/dashboard#customer-bookings">Mở phiếu và xác nhận hợp đồng</a>' : '<a class="btn btn-primary" href="/dashboard">Xem đơn thuê</a>');
+      (internal ? '<a class="btn btn-primary" href="' + text(queueUrl) + '">Về danh sách đối soát</a>' : deposit ? '<p class="payment-review-note">Mở mục Phiếu đặt xe để xem hợp đồng và xác nhận thông tin thuê.</p><a class="btn btn-primary" href="/dashboard#customer-bookings">Mở phiếu và xác nhận hợp đồng</a>' : '<a class="btn btn-primary" href="/dashboard">Xem đơn thuê</a>');
   } else {
     qrPanel = '<div class="payment-message payment-message--error" role="status"><h2>Yêu cầu đã hủy</h2><p>Không chuyển tiền theo yêu cầu này. Nếu bạn đã chuyển, hãy liên hệ cửa hàng kèm mã yêu cầu để được kiểm tra.</p></div><a class="btn btn-outline" href="' + text(dashboardUrl) + '">' + (internal ? 'Về bàn điều hành' : 'Về tài khoản') + '</a>';
   }
@@ -60,7 +60,7 @@ export function renderPaymentPage(payment, config = {}, canConfirm = false, { da
     '<button class="btn btn-dark payment-submit" type="submit">Xác nhận đã nhận đủ tiền</button></form>' +
     (p.status === "awaiting_review" ? '<details class="payment-review-return"><summary>Chưa thể xác nhận giao dịch</summary><form id="payment-reject-form"><p class="payment-help">Ghi rõ thông tin cần khách kiểm tra. Thao tác này trả yêu cầu về trạng thái chờ chuyển khoản, chưa ghi nhận đã nhận tiền.</p><div class="field"><label for="payment-review-reason">Lý do cần kiểm tra lại</label><textarea class="input" id="payment-review-reason" name="reason" rows="3" minlength="10" maxlength="500" required></textarea></div><button class="btn btn-outline payment-submit" type="submit">Gửi lại để kiểm tra</button></form></details>' : "") : "";
   return '<nav class="payment-breadcrumb" aria-label="Đường dẫn"><a href="' + text(dashboardUrl) + '">' + (internal ? 'Bàn điều hành' : 'Tài khoản') + '</a><span aria-hidden="true">/</span>' +
-    (internal ? '<a href="/payment">Đối soát chuyển khoản</a><span aria-hidden="true">/</span>' : "") + '<span>Thanh toán</span></nav>' +
+    (internal ? '<a href="' + text(queueUrl) + '">Đối soát chuyển khoản</a><span aria-hidden="true">/</span>' : "") + '<span>Thanh toán</span></nav>' +
     '<header class="payment-heading"><p class="payment-eyebrow">RCMS PAYMENT</p><h1>' + (deposit ? "Thanh toán cọc giữ xe" : "Thanh toán tiền thuê xe") + '</h1><p>' +
     (deposit ? "Kiểm tra thông tin đặt xe và chuyển đúng tiền cọc để cửa hàng đối soát." : "Kiểm tra chi phí thuê, các khoản phát sinh và tiền cọc đã khấu trừ trước khi chuyển khoản.") + '</p></header>' +
     '<div class="payment-grid"><section class="payment-receipt" aria-labelledby="payment-receipt-title"><div class="payment-receipt-top"><div><h2 id="payment-receipt-title" class="payment-section-title">Chi tiết ' +
@@ -79,10 +79,10 @@ export function renderPaymentPage(payment, config = {}, canConfirm = false, { da
     '<p id="payment-action-error" class="payment-error" role="alert" tabindex="-1" hidden></p><button type="button" class="btn btn-outline payment-submit" id="payment-refresh">Cập nhật trạng thái</button></aside></div>';
 }
 
-export function renderPaymentQueue(payments = [], customer = false) {
+export function renderPaymentQueue(payments = [], customer = false, { itemHrefPrefix = "/payment/" } = {}) {
   const rows = payments.map((p) => '<tr><td><strong>' + text(p.referenceId) + '</strong><br><small>' + text(p.kind === "deposit" ? "Cọc giữ xe" : "Tiền thuê xe") +
     '</small></td><td>' + (customer ? text(p.carName) + '<br><small>' + text(p.licensePlate) : text(p.customerName) + '<br><small>' + text(p.carName)) + '</small></td><td class="tabular-nums">' + money(p.amount) +
-    '</td><td>' + badge(p.status) + '</td><td><a class="btn btn-outline btn-sm" href="/payment/' + encodeURIComponent(p.id) + '">' + (customer ? "Mở thanh toán" : "Mở đối soát") + '</a></td></tr>').join("");
+    '</td><td>' + badge(p.status) + '</td><td><a class="btn btn-outline btn-sm" href="' + text(itemHrefPrefix) + encodeURIComponent(p.id) + '">' + (customer ? "Mở thanh toán" : "Mở đối soát") + '</a></td></tr>').join("");
   return '<section class="payment-queue"><div class="payment-queue-header"><div><h1>' + (customer ? "Yêu cầu thanh toán cọc của tôi" : "Đối soát chuyển khoản") + '</h1><p>' + (customer ? "Các yêu cầu đang chờ chuyển khoản hoặc đối soát. Phiếu đặt xe và hợp đồng chỉ được tạo sau khi cửa hàng nhận và xác nhận tiền cọc." : "Kiểm tra giao dịch tiền vào ngân hàng trước khi xác nhận cho khách hàng.") + '</p></div><button class="btn btn-outline" type="button" id="payment-refresh">Làm mới</button></div>' +
     (rows ? '<div class="table-wrap"><table><thead><tr><th>Yêu cầu / Đơn thuê</th><th>' + (customer ? "Xe thuê" : "Khách hàng / Xe thuê") + '</th><th>Số tiền</th><th>Trạng thái</th><th>Xử lý</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="payment-help" role="status">Chưa có yêu cầu chuyển khoản đang chờ đối soát.</p>') + '</section>';
 }

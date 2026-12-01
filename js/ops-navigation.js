@@ -19,6 +19,7 @@ export function getOpsMenuForRole(state, role) {
     { key: "drivers", label: "Tài xế & Lịch chạy", iconName: "steering", roles: ["staff", "driver", "manager", "admin"], badge: pendingAssign || "" },
     { key: "hr", label: "Nhân sự & Chấm công", iconName: "users", roles: ["staff", "manager", "admin"], badge: openLate || "" },
     { key: "settings", label: "Cài đặt tài khoản", iconName: "settings", roles: ["staff", "tech", "driver", "manager", "admin"], badge: "" },
+    { key: "payments", label: "Đối soát chuyển khoản", iconName: "receipt", roles: paymentReviewerRoles, badge: "" },
   ];
   return allItems.filter((i) => i.roles.includes(role));
 }
@@ -35,7 +36,6 @@ export function roleLabel(role) {
   };
   return m[role] || role;
 }
-
 
 export function operationsDashboardPath(role) {
   return role === "admin" ? "/dashboard/ops" : "/dashboard/" + encodeURIComponent(role);
@@ -55,12 +55,8 @@ export function renderOpsSidebar(state, role, activeSub, { links = false } = {})
       ${item.badge ? `<span class="badge badge-info ops-nav-count">${item.badge}</span>` : ""}
     </${tag}>`;
   }).join("");
-  const paymentActive = activeSub === "payments";
-  const payments = paymentReviewerRoles.includes(role)
-    ? `<a class="ops-nav-btn ${paymentActive ? "is-active" : ""}" href="/payment"${paymentActive ? ' aria-current="page"' : ""}><span class="ops-nav-btn-left">${icon("receipt", "svg-icon--sm")} <span>Đối soát chuyển khoản</span></span></a>`
-    : "";
   return `<aside class="ops-sidebar" aria-label="Menu điều hành">
     <div class="ops-sidebar-title"><strong>Bàn điều hành RCMS</strong><span>${escapeHtml(roleLabel(role))}</span></div>
-    ${items}${payments}
+    ${items}
   </aside>`;
 }

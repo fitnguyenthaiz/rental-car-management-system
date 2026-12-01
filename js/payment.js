@@ -1,6 +1,6 @@
 import { api, apiRequest } from "./api.js?v=12";
-import { renderPaymentPage, renderPaymentQueue, renderPaymentEmpty, renderPaymentError } from "./views/payment-view.js?v=13";
-import { operationsDashboardPath, paymentReviewerRoles, renderOpsSidebar } from "./ops-navigation.js?v=14";
+import { renderPaymentPage, renderPaymentQueue, renderPaymentEmpty, renderPaymentError } from "./views/payment-view.js?v=20";
+import { operationsDashboardPath, paymentReviewerRoles, renderOpsSidebar } from "./ops-navigation.js?v=20";
 
 const root = document.getElementById("payment-root");
 let workspace = null;
@@ -18,7 +18,6 @@ function renderContent(html) {
     ? `<div class="ops-shell">${renderOpsSidebar(workspace.state, workspace.role, "payments", { links: true })}<div class="ops-main">${html}</div></div>`
     : html;
 }
-
 
 function showMessage(message) {
   const box = document.getElementById("payment-toast");
@@ -46,6 +45,8 @@ async function loadPayment() {
   canConfirm = false;
   root.setAttribute("aria-busy", "true");
   try {
+    let id = requestId();
+    const initialDetailPromise = id ? apiRequest("/api/payments/" + encodeURIComponent(id)) : null;
     const boot = await api.bootstrap();
     if (!boot?.ok) throw new Error(boot?.reason || "Không thể kết nối máy chủ. Hãy thử lại.");
     if (!boot.user) {
@@ -61,7 +62,6 @@ async function loadPayment() {
       dashboard.href = dashboardPath();
       dashboard.textContent = workspace ? "Bảng điều khiển" : "Tài khoản";
     }
-    let id = requestId();
     const params = new URLSearchParams(window.location.search);
     if (!id && params.get("referenceId") && ["deposit", "rental"].includes(params.get("kind"))) {
       const created = await apiRequest("/api/payments/requests", { method: "POST", body: { kind: params.get("kind"), referenceId: params.get("referenceId") } });
@@ -84,11 +84,15 @@ async function loadPayment() {
       }
       return;
     }
-    const result = await apiRequest("/api/payments/" + encodeURIComponent(id));
+    const result = await (initialDetailPromise || apiRequest("/api/payments/" + encodeURIComponent(id)));
     if (!result?.ok || !result.payment) throw new Error(result?.reason || "Không tìm thấy yêu cầu hoặc bạn không có quyền xem.");
     current = result.payment;
     canConfirm = result.canConfirm === true;
-    renderContent(renderPaymentPage(current, result.paymentConfig, canConfirm, { dashboardUrl: dashboardPath(), internal: Boolean(workspace) }));
+    renderContent(renderPaymentPage(current, result.paymentConfig, canConfirm, {
+      dashboardUrl: dashboardPath(),
+      queueUrl: workspace ? `${dashboardPath()}#/ops/payments` : "/payment",
+      internal: Boolean(workspace),
+    }));
   } catch (err) {
     renderContent(renderPaymentError(err.message || "Không tải được thông tin thanh toán.", null, dashboardPath()));
   } finally {

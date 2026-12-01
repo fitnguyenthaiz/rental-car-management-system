@@ -368,7 +368,7 @@ body.page-home main [id] {
   inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  display: none;
   pointer-events: none;
   user-select: none;
   cursor: default;

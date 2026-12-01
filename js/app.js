@@ -1,15 +1,16 @@
-import { api, escapeHtml, formatDateTime } from "./api.js?v=9";
+import { api, apiRequest, escapeHtml, formatDateTime } from "./api.js?v=9";
 import { icon } from "./icons.js?v=9";
 import { bindPaginationEvents, paginateItems, renderPaginationBar, sortRecentFirst } from "./pagination.js?v=9";
 import { bindAccountSettingsEvents, renderAccountSettingsSection } from "./views/account-settings.js?v=9";
 import { bindAdminEvents, renderAdminView } from "./views/admin-view.js?v=9";
 import { bindCustomerEvents, renderCustomerView } from "./views/customer-view.js?v=9";
-import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=19";
+import { bindHomeEvents, hydrateHomeView, renderHomeView } from "./views/home-view.js?v=20";
 import { bindOpsFleetEvents, renderOpsFleetView } from "./views/ops-fleet-view.js?v=9";
 import { bindOpsPeopleEvents, renderOpsPeopleView } from "./views/ops-people-view.js?v=9";
 import { bindOpsRentalEvents, renderOpsRentalView } from "./views/ops-rental-view.js?v=9";
 import { bindOpsReportsEvents, ensureReportsLoaded, renderOpsReportsView } from "./views/ops-reports-view.js?v=9";
-import { getOpsMenuForRole, renderOpsSidebar, roleLabel } from "./ops-navigation.js?v=14";
+import { renderPaymentError, renderPaymentPage, renderPaymentQueue } from "./views/payment-view.js?v=20";
+import { getOpsMenuForRole, paymentReviewerRoles, renderOpsSidebar, roleLabel } from "./ops-navigation.js?v=20";
 
 const isDashboard =
   window.location.pathname.startsWith("/dashboard") || document.body.dataset.page === "dashboard";
@@ -20,12 +21,39 @@ const uiState = {
   selectedBayRef: { value: 1 },
 };
 
+const paymentOpsState = {
+  loaded: false,
+  error: "",
+  loadingPromise: null,
+  pendingList: [],
+  detailsById: new Map(),
+};
+
 let sceneModulePromise = null;
 const sceneMounts = { hero: null, parking: null };
+let parkingVisibilityObserver = null;
 const staticScenePreference = window.matchMedia?.("(prefers-reduced-motion: reduce), (hover: none) and (pointer: coarse)");
 const sceneConnection = window.navigator?.connection;
 let lastCtxForParking = null;
 let dialogReturnFocus = null;
+
+function getVisibleNotifications(state) {
+  const user = state?.user;
+  const role = state?.role || "guest";
+  if (!user || role === "guest") return [];
+  const linked = user.linkedEntityId || "";
+  return (state.notifications || []).filter((n) => {
+    if (!n) return false;
+    if (n.targetRole && n.targetRole !== role) return false;
+    if (role === "customer" || role === "driver") {
+      if (!linked) return false;
+      if (n.targetEntityId) return n.targetEntityId === linked;
+    } else if (n.targetEntityId && n.targetEntityId !== linked) {
+      return false;
+    }
+    return true;
+  });
+}
 
 function focusDialog(container) {
   const dialog = container?.querySelector('[role="dialog"]');
@@ -88,15 +116,20 @@ function parseDashboardRoute(role) {
   const parts = pathPart.split("/");
   const hashArea = parts[0] || "";
   const hashSub = parts[1] || "";
+  const hashItem = parts[2] ? decodeURIComponent(parts[2]) : "";
 
   if (role === "admin") {
     if (hashArea === "ops" || pathSub === "ops") {
-      return { area: "ops", sub: hashSub };
+      return { area: "ops", sub: hashSub, itemId: hashItem };
     }
-    return { area: "admin", sub: "" };
+    return { area: "admin", sub: "", itemId: "" };
   }
 
-  return { area: "ops", sub: hashArea === "ops" ? hashSub : "" };
+  return {
+    area: "ops",
+    sub: hashArea === "ops" ? hashSub : "",
+    itemId: hashArea === "ops" ? hashItem : "",
+  };
 }
 
 function syncDashboardUrl(role) {
@@ -134,7 +167,6 @@ function defaultOpsSubForRole(role) {
   return "reports";
 }
 
-
 function toast(message, kind = "success") {
   const root = document.getElementById("toast-root");
   if (!root) return;
@@ -168,7 +200,8 @@ function openNotificationsDrawer(state) {
   const dr = document.getElementById("drawer-root");
   if (!dr) return;
   dialogReturnFocus = document.activeElement;
-  const sorted = sortRecentFirst(state.notifications || [], { dateField: "createdAt", idField: "id" });
+  const visible = getVisibleNotifications(state);
+  const sorted = sortRecentFirst(visible, { dateField: "createdAt", idField: "id" });
   const pg = paginateItems(sorted, "nav-notifs");
   dr.innerHTML = `
     <div class="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Thông báo">
@@ -255,7 +288,7 @@ function updateChrome(state) {
     if (goDashBtn) goDashBtn.hidden = true;
   }
 
-  const unread = (state.notifications || []).filter((n) => !n.read).length;
+  const unread = getVisibleNotifications(state).filter((n) => !n.read).length;
   const badge = document.getElementById("notif-badge");
   if (badge) {
     badge.hidden = unread === 0;
@@ -284,6 +317,10 @@ function updateChrome(state) {
 }
 
 async function doLogout() {
+  paymentOpsState.loaded = false;
+  paymentOpsState.error = "";
+  paymentOpsState.pendingList = [];
+  paymentOpsState.detailsById.clear();
   await api.logout();
   if (isDashboard) {
     window.location.href = "/login";
@@ -291,6 +328,246 @@ async function doLogout() {
   }
   toast("Đã đăng xuất.", "success");
   await refreshState();
+}
+
+function fetchPendingPayments(force = false) {
+  if (!force && paymentOpsState.loadingPromise) return paymentOpsState.loadingPromise;
+  const p = apiRequest("/api/payments/pending")
+    .then((res) => {
+      if (!res?.ok) throw new Error(res?.reason || "Không tải được danh sách đối soát.");
+      paymentOpsState.pendingList = Array.isArray(res.payments) ? res.payments : [];
+      paymentOpsState.loaded = true;
+      paymentOpsState.error = "";
+      return paymentOpsState.pendingList;
+    })
+    .catch((err) => {
+      paymentOpsState.error = err?.message || "Không tải được danh sách đối soát.";
+      throw err;
+    })
+    .finally(() => {
+      if (paymentOpsState.loadingPromise === p) paymentOpsState.loadingPromise = null;
+    });
+  paymentOpsState.loadingPromise = p;
+  return p;
+}
+
+async function fetchPaymentDetail(paymentId) {
+  const res = await apiRequest(`/api/payments/${encodeURIComponent(paymentId)}`);
+  if (!res?.ok || !res.payment) {
+    throw new Error(res?.reason || "Không tìm thấy yêu cầu hoặc bạn không có quyền xem.");
+  }
+  const entry = {
+    payment: res.payment,
+    paymentConfig: res.paymentConfig || {},
+    canConfirm: res.canConfirm === true,
+  };
+  paymentOpsState.detailsById.set(paymentId, entry);
+  return entry;
+}
+
+function renderOpsPaymentSection(role, paymentId) {
+  const homeHash = `#/ops/${defaultOpsSubForRole(role)}`;
+  if (!paymentId) {
+    if (paymentOpsState.loaded) {
+      return renderPaymentQueue(paymentOpsState.pendingList, false, { itemHrefPrefix: "#/ops/payments/" });
+    }
+    if (paymentOpsState.error) {
+      return renderPaymentError(paymentOpsState.error, null, homeHash);
+    }
+    return `<section class="payment-queue"><div class="payment-queue-header"><div><h1>Đối soát chuyển khoản</h1><p>Kiểm tra giao dịch tiền vào ngân hàng trước khi xác nhận cho khách hàng.</p></div></div><p class="payment-help" role="status">Đang tải danh sách đối soát…</p></section>`;
+  }
+
+  const cached = paymentOpsState.detailsById.get(paymentId);
+  if (cached?.payment) {
+    return renderPaymentPage(cached.payment, cached.paymentConfig, cached.canConfirm, {
+      dashboardUrl: homeHash,
+      queueUrl: "#/ops/payments",
+      internal: true,
+    });
+  }
+  return `<section class="card payment-empty"><h1>Đối soát chuyển khoản</h1><p role="status">Đang tải thông tin thanh toán…</p></section>`;
+}
+
+function showOpsPaymentActionError(opsMain, message, ctx) {
+  const el = opsMain?.querySelector("#payment-action-error");
+  if (!el) {
+    ctx.toast(message, "error");
+    return;
+  }
+  el.textContent = message;
+  el.hidden = false;
+  el.focus();
+}
+
+function syncOpsPaymentView(root, role) {
+  const cur = parseDashboardRoute(role);
+  if (cur.sub !== "payments") return;
+  const opsMain = root.querySelector(".ops-main");
+  if (!opsMain) return;
+  opsMain.innerHTML = renderOpsPaymentSection(role, cur.itemId);
+}
+
+function bindOpsPaymentEvents(root, state, ctx, role, paymentId) {
+  const opsMain = root.querySelector(".ops-main");
+  if (!opsMain) return;
+
+  const homeHash = `#/ops/${defaultOpsSubForRole(role)}`;
+  if (!paymentId) {
+    const hadLoaded = paymentOpsState.loaded;
+    const prevSnapshot = hadLoaded ? JSON.stringify(paymentOpsState.pendingList) : "";
+    fetchPendingPayments(true)
+      .then((list) => {
+        const cur = parseDashboardRoute(role);
+        if (cur.sub !== "payments" || cur.itemId || !opsMain.isConnected) return;
+        if (!hadLoaded || JSON.stringify(list) !== prevSnapshot) {
+          opsMain.innerHTML = renderPaymentQueue(list, false, { itemHrefPrefix: "#/ops/payments/" });
+        }
+      })
+      .catch((err) => {
+        const cur = parseDashboardRoute(role);
+        if (cur.sub !== "payments" || cur.itemId || !opsMain.isConnected) return;
+        if (!hadLoaded) {
+          opsMain.innerHTML = renderPaymentError(err.message || "Không tải được danh sách đối soát.", null, homeHash);
+        }
+      });
+  } else {
+    fetchPaymentDetail(paymentId)
+      .then((entry) => {
+        const cur = parseDashboardRoute(role);
+        if (cur.sub !== "payments" || cur.itemId !== paymentId || !opsMain.isConnected) return;
+        if (opsMain.querySelector("#payment-confirm-form [data-dirty='1']")) return;
+        opsMain.innerHTML = renderPaymentPage(entry.payment, entry.paymentConfig, entry.canConfirm, {
+          dashboardUrl: homeHash,
+          queueUrl: "#/ops/payments",
+          internal: true,
+        });
+      })
+      .catch((err) => {
+        const cur = parseDashboardRoute(role);
+        if (cur.sub !== "payments" || cur.itemId !== paymentId || !opsMain.isConnected) return;
+        opsMain.innerHTML = renderPaymentError(err.message || "Không tải được thông tin thanh toán.", null, "#/ops/payments");
+      });
+  }
+
+  if (opsMain.dataset.paymentBound === "1") return;
+  opsMain.dataset.paymentBound = "1";
+
+  opsMain.addEventListener("input", (event) => {
+    const input = event.target.closest("#payment-confirm-form input, #payment-reject-form textarea");
+    if (input) input.dataset.dirty = "1";
+  });
+
+  opsMain.addEventListener("click", async (event) => {
+    if (event.target.closest("#payment-refresh, #payment-retry")) {
+      const cur = parseDashboardRoute(role);
+      if (cur.sub !== "payments") return;
+      try {
+        if (cur.itemId) {
+          await fetchPaymentDetail(cur.itemId);
+        } else {
+          await fetchPendingPayments(true);
+        }
+        syncOpsPaymentView(root, role);
+      } catch (err) {
+        ctx.toast(err.message || "Không thể làm mới dữ liệu đối soát.", "error");
+      }
+      return;
+    }
+
+    const copy = event.target.closest("[data-payment-copy]");
+    if (copy) {
+      try {
+        await navigator.clipboard.writeText(copy.dataset.paymentCopy);
+        ctx.toast("Đã sao chép.", "success");
+      } catch {
+        ctx.toast("Không thể tự sao chép. Bạn có thể chọn và sao chép thủ công.", "error");
+      }
+    }
+  });
+
+  opsMain.addEventListener("submit", async (event) => {
+    const cur = parseDashboardRoute(role);
+    if (cur.sub !== "payments" || !cur.itemId) return;
+    const entry = paymentOpsState.detailsById.get(cur.itemId);
+    const current = entry?.payment;
+    const canConfirm = entry?.canConfirm === true;
+
+    const review = event.target.closest("#payment-reject-form");
+    if (review) {
+      event.preventDefault();
+      if (!canConfirm || current?.status !== "awaiting_review" || !review.reportValidity() || review.dataset.pending) return;
+      const reason = review.elements.reason.value.trim();
+      if (Array.from(reason).length < 10 || Array.from(reason).length > 500 || /[\u0000-\u001f\u007f]/.test(reason)) {
+        showOpsPaymentActionError(opsMain, "Nhập lý do từ 10 đến 500 ký tự trên một dòng để khách kiểm tra.", ctx);
+        review.elements.reason.focus();
+        return;
+      }
+      review.dataset.pending = "true";
+      const button = review.querySelector('button[type="submit"]');
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Đang gửi…";
+      }
+      try {
+        const result = await apiRequest(`/api/payments/${encodeURIComponent(current.id)}/reject`, {
+          method: "POST",
+          body: { reason },
+        });
+        if (!result?.ok) throw new Error(result?.reason || "Chưa gửi được ghi chú đối soát.");
+        await Promise.all([fetchPaymentDetail(current.id), fetchPendingPayments(true).catch(() => {})]);
+        syncOpsPaymentView(root, role);
+        ctx.toast("Đã gửi ghi chú để khách kiểm tra. Chưa xác nhận nhận tiền.", "success");
+        refreshState();
+      } catch (err) {
+        showOpsPaymentActionError(opsMain, err.message || "Chưa gửi được ghi chú đối soát.", ctx);
+        delete review.dataset.pending;
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Gửi lại để kiểm tra";
+        }
+      }
+      return;
+    }
+
+    const form = event.target.closest("#payment-confirm-form");
+    if (!form) return;
+    event.preventDefault();
+    if (!canConfirm || !current || !form.reportValidity() || form.dataset.pending) return;
+    const amountReceived = Number(form.elements.amountReceived.value);
+    if (!Number.isSafeInteger(amountReceived) || amountReceived !== current.amount) {
+      showOpsPaymentActionError(
+        opsMain,
+        "Số tiền thực nhận phải đúng bằng số tiền của yêu cầu. Chưa xác nhận nếu giao dịch đang thiếu, thừa hoặc chưa rõ.",
+        ctx,
+      );
+      form.elements.amountReceived.focus();
+      return;
+    }
+    form.dataset.pending = "true";
+    const button = form.querySelector('button[type="submit"]');
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Đang xác nhận…";
+    }
+    try {
+      const result = await apiRequest(`/api/payments/${encodeURIComponent(current.id)}/confirm`, {
+        method: "POST",
+        body: { bankReference: form.elements.bankReference.value.trim(), amountReceived },
+      });
+      if (!result?.ok) throw new Error(result?.reason || "Chưa thể xác nhận giao dịch.");
+      await Promise.all([fetchPaymentDetail(current.id), fetchPendingPayments(true).catch(() => {})]);
+      syncOpsPaymentView(root, role);
+      ctx.toast("Đã xác nhận nhận đủ tiền.", "success");
+      refreshState();
+    } catch (err) {
+      showOpsPaymentActionError(opsMain, err.message || "Chưa thể xác nhận giao dịch.", ctx);
+      delete form.dataset.pending;
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Xác nhận đã nhận đủ tiền";
+      }
+    }
+  });
 }
 
 function renderAdminSwitcher(activeArea) {
@@ -314,7 +591,7 @@ function renderAdminSwitcher(activeArea) {
   `;
 }
 
-function renderOpsWrapper(state, ctx, subPage) {
+function renderOpsWrapper(state, ctx, subPage, itemId = "") {
   const role = state.role || "guest";
   const menu = getOpsMenuForRole(state, role);
   if (!menu.length) {
@@ -328,6 +605,7 @@ function renderOpsWrapper(state, ctx, subPage) {
   else if (resolvedSub === "fleet" || resolvedSub === "parking") innerHtml = renderOpsFleetView(state, ctx, resolvedSub);
   else if (resolvedSub === "drivers" || resolvedSub === "hr") innerHtml = renderOpsPeopleView(state, ctx, resolvedSub);
   else if (resolvedSub === "settings") innerHtml = renderAccountSettingsSection(state, ctx);
+  else if (resolvedSub === "payments") innerHtml = renderOpsPaymentSection(role, itemId);
 
   return `
     <div class="container">
@@ -352,6 +630,10 @@ function loadSceneModule() {
 }
 
 function stopScene(kind) {
+  if (kind === "parking" && parkingVisibilityObserver) {
+    parkingVisibilityObserver.disconnect();
+    parkingVisibilityObserver = null;
+  }
   const mount = sceneMounts[kind];
   sceneMounts[kind] = null;
   if (!mount) return;
@@ -398,12 +680,22 @@ function cleanup3D() {
 
 function syncHero3DBreakpoint() {
   const canvas = document.getElementById("hero-3d-canvas");
-  if (!canvas || !canRender3D()) {
+  if (!canvas || getComputedStyle(canvas).display === "none" || !canRender3D()) {
     stopScene("hero");
     return;
   }
   if (sceneMounts.hero?.canvas === canvas) return;
   startScene("hero", canvas, "mountHero3DScene", { pausedRef: uiState.heroPausedRef });
+}
+
+function mountParkingSceneNow(canvas, state, ctx) {
+  if (sceneMounts.parking?.canvas === canvas) return;
+  startScene("parking", canvas, "mountParking50D3Scene", {
+    cars: state.D2_xe || [],
+    sucChua: state.D11_baiDo?.sucChua || 50,
+    selectedBayRef: uiState.selectedBayRef,
+    onSelectBay: (bay) => ctx.setSelectedBay(bay),
+  });
 }
 
 function syncParking3DBreakpoint(state, ctx) {
@@ -415,12 +707,28 @@ function syncParking3DBreakpoint(state, ctx) {
     return;
   }
   if (sceneMounts.parking?.canvas === canvas) return;
-  startScene("parking", canvas, "mountParking50D3Scene", {
-    cars: state.D2_xe || [],
-    sucChua: state.D11_baiDo?.sucChua || 50,
-    selectedBayRef: uiState.selectedBayRef,
-    onSelectBay: (bay) => ctx.setSelectedBay(bay),
-  });
+
+  const rect = canvas.getBoundingClientRect();
+  const nearViewport = rect.top < window.innerHeight + 400 && rect.bottom > -400;
+  if (nearViewport || typeof IntersectionObserver === "undefined") {
+    mountParkingSceneNow(canvas, state, ctx);
+    return;
+  }
+
+  parkingVisibilityObserver?.disconnect();
+  parkingVisibilityObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        parkingVisibilityObserver?.disconnect();
+        parkingVisibilityObserver = null;
+        if (canvas.isConnected && canRender3D()) {
+          mountParkingSceneNow(canvas, state, ctx);
+        }
+      }
+    },
+    { rootMargin: "400px 0px" },
+  );
+  parkingVisibilityObserver.observe(canvas);
 }
 
 function sync3DBreakpoints() {
@@ -479,21 +787,30 @@ function renderDashboard(state, ctx, root) {
 
   const menu = getOpsMenuForRole(state, role);
   const sub = route.sub && menu.some((m) => m.key === route.sub) ? route.sub : menu[0]?.key || "reports";
+  const itemId = sub === "payments" ? route.itemId : "";
   const prefix = role === "admin" ? renderAdminSwitcher("ops") : "";
-  root.innerHTML = `${prefix}${renderOpsWrapper(state, ctx, sub)}`;
+  root.innerHTML = `${prefix}${renderOpsWrapper(state, ctx, sub, itemId)}`;
 
   if (role === "admin") bindAdminSwitcherEvents(root, role);
 
   root.querySelectorAll("[data-ops-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      window.location.hash = `#/ops/${btn.getAttribute("data-ops-nav")}`;
+      const targetSub = btn.getAttribute("data-ops-nav");
+      const targetHash = `#/ops/${targetSub}`;
+      if (window.location.hash === targetHash) {
+        if (targetSub === "payments") {
+          fetchPendingPayments(true).then(() => syncOpsPaymentView(root, role)).catch(() => {});
+        }
+        return;
+      }
+      window.location.hash = targetHash;
     });
   });
 
   if (sub === "reports") {
     ensureReportsLoaded().then(() => {
       const cur = parseDashboardRoute(role);
-      if (cur.area === "ops" || (role !== "admin" && cur.area !== "admin")) {
+      if ((cur.area === "ops" || (role !== "admin" && cur.area !== "admin")) && (!cur.sub || cur.sub === "reports")) {
         const opsMain = root.querySelector(".ops-main");
         if (opsMain) {
           opsMain.innerHTML = renderOpsReportsView(state, ctx);
@@ -510,6 +827,8 @@ function renderDashboard(state, ctx, root) {
     bindOpsPeopleEvents(root, state, ctx);
   } else if (sub === "settings") {
     bindAccountSettingsEvents(root, state, ctx);
+  } else if (sub === "payments") {
+    bindOpsPaymentEvents(root, state, ctx, role, itemId);
   }
   mount3DIfPresent(state, ctx);
 }
@@ -557,6 +876,9 @@ async function refreshState() {
     stopScene("parking");
     uiState.data = res;
     renderApp();
+    if (isDashboard && paymentReviewerRoles.includes(res.role)) {
+      fetchPendingPayments(true).catch(() => {});
+    }
   } else {
     toast("Không thể kết nối tới máy chủ hệ thống.", "error");
     if (!uiState.data) {

@@ -25,7 +25,12 @@ use crate::db::AppState;
 async fn no_stale_cache_middleware(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_lowercase();
     let is_long_lived_asset = path.starts_with("/assets/images/")
-        && (path.ends_with(".glb") || path.ends_with(".jpg") || path.ends_with(".jpeg"));
+        && (path.ends_with(".glb")
+            || path.ends_with(".jpg")
+            || path.ends_with(".jpeg")
+            || path.ends_with(".webp")
+            || path.ends_with(".png")
+            || path.ends_with(".avif"));
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     if is_long_lived_asset {

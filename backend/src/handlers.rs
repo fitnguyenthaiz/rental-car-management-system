@@ -99,7 +99,14 @@ fn next_prefixed_id<I: Iterator<Item = String>>(prefix: &str, iter: I) -> String
     format!("{prefix}{:02}", max_num + 1)
 }
 
-async fn push_notif(state: &AppState, actor: &str, title: &str, detail: &str) {
+pub(crate) async fn push_notif_to(
+    state: &AppState,
+    actor: &str,
+    target_role: &str,
+    target_entity_id: &str,
+    title: &str,
+    detail: &str,
+) {
     if let Ok(cur) = state.col_notifications().find(doc! {}).await {
         if let Ok(all) = cur.try_collect::<Vec<_>>().await {
             let id = next_prefixed_id("NT", all.iter().map(|n| n.id.clone()));
@@ -108,6 +115,9 @@ async fn push_notif(state: &AppState, actor: &str, title: &str, detail: &str) {
                 .insert_one(NotificationItem {
                     id,
                     actor: actor.into(),
+                    target_role: target_role.into(),
+                    target_entity_id: target_entity_id.trim().into(),
+                    read_by: vec![],
                     title: title.into(),
                     detail: detail.into(),
                     created_at: now_iso_local(),
@@ -122,12 +132,118 @@ async fn push_notif(state: &AppState, actor: &str, title: &str, detail: &str) {
         .insert_one(NotificationItem {
             id: format!("NT{}", vietnam_now().timestamp() % 100000),
             actor: actor.into(),
+            target_role: target_role.into(),
+            target_entity_id: target_entity_id.trim().into(),
+            read_by: vec![],
             title: title.into(),
             detail: detail.into(),
             created_at: now_iso_local(),
             read: false,
         })
         .await;
+}
+
+fn contains_exact_code(haystack: &str, code: &str) -> bool {
+    let trimmed = code.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let bytes = haystack.as_bytes();
+    let needle = trimmed.as_bytes();
+    for (idx, _) in haystack.match_indices(trimmed) {
+        let prev_ok = idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric();
+        let end = idx + needle.len();
+        let next_ok = end >= bytes.len() || !bytes[end].is_ascii_alphanumeric();
+        if prev_ok && next_ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn scope_notifications_for_user(
+    all_notifs: Vec<NotificationItem>,
+    role: &str,
+    user_id: &str,
+    linked: &str,
+    owned_codes: &[String],
+    own_staff_name: Option<&str>,
+) -> Vec<NotificationItem> {
+    if role == "guest" || user_id.is_empty() {
+        return vec![];
+    }
+    all_notifs
+        .into_iter()
+        .filter(|n| {
+            let eff_role = if !n.target_role.is_empty() {
+                n.target_role.as_str()
+            } else if n.id == "NT01" {
+                "staff"
+            } else if n.id == "NT02" {
+                "driver"
+            } else if n.id == "NT03" || n.actor.contains("Quản lí") {
+                "manager"
+            } else if n.id == "NT04" || n.actor.contains("kỹ thuật") {
+                "tech"
+            } else if n.actor.contains("Nhân viên") {
+                "staff"
+            } else if n.actor.contains("Tài xế") {
+                "driver"
+            } else if n.actor.contains("Khách hàng") {
+                "customer"
+            } else {
+                ""
+            };
+
+            if eff_role != role {
+                return false;
+            }
+
+            let eff_entity = if !n.target_entity_id.is_empty() {
+                n.target_entity_id.as_str()
+            } else if n.id == "NT02" {
+                "TX01"
+            } else {
+                ""
+            };
+
+            match role {
+                "customer" | "driver" => {
+                    if linked.is_empty() {
+                        return false;
+                    }
+                    if !n.target_role.is_empty() || !eff_entity.is_empty() {
+                        return eff_entity == linked;
+                    }
+                    let combined = format!("{} {}", n.title, n.detail);
+                    owned_codes.iter().any(|c| contains_exact_code(&combined, c))
+                }
+                "staff" => {
+                    if !eff_entity.is_empty() {
+                        return !linked.is_empty() && eff_entity == linked;
+                    }
+                    if n.target_role.is_empty()
+                        && (n.title.starts_with("Lịch ca làm") || n.title.starts_with("Xử lí đi trễ"))
+                    {
+                        return own_staff_name
+                            .filter(|s| !s.trim().is_empty())
+                            .is_some_and(|name| n.detail.contains(name));
+                    }
+                    true
+                }
+                "tech" | "manager" | "admin" => {
+                    eff_entity.is_empty() || (!linked.is_empty() && eff_entity == linked)
+                }
+                _ => false,
+            }
+        })
+        .map(|mut n| {
+            let is_read = n.read || n.read_by.iter().any(|u| u == user_id);
+            n.read = is_read;
+            n.read_by.clear();
+            n
+        })
+        .collect()
 }
 
 fn err_resp(status: StatusCode, reason: impl Into<String>) -> (StatusCode, Json<Value>) {
@@ -560,6 +676,10 @@ pub async fn bootstrap(
         .as_ref()
         .map(|c| c.role.as_str())
         .unwrap_or("guest");
+    let user_id = claims_opt
+        .as_ref()
+        .map(|c| c.sub.as_str())
+        .unwrap_or("");
     let linked = claims_opt
         .as_ref()
         .map(|c| c.linked_entity_id.as_str())
@@ -592,7 +712,8 @@ pub async fn bootstrap(
             } else {
                 vec![]
             };
-            (d3, d4, d5, d6, d7, all_bookings, d9, d10, d12_all, d13, d14, d15, u_pub, all_notifs)
+            let n = scope_notifications_for_user(all_notifs, role, user_id, linked, &[], None);
+            (d3, d4, d5, d6, d7, all_bookings, d9, d10, d12_all, d13, d14, d15, u_pub, n)
         }
         "staff" => {
             let d3 = fetch_all(state.col_d3()).await?;
@@ -609,10 +730,15 @@ pub async fn bootstrap(
                 .into_iter()
                 .filter(|d| linked.is_empty() || d.ma_nv == linked)
                 .collect();
-            let n: Vec<NotificationItem> = all_notifs
-                .into_iter()
-                .filter(|x| x.actor.contains("Nhân viên"))
-                .collect();
+            let own_staff_name = d6.iter().find(|nv| nv.ma_nv == linked).map(|nv| nv.ho_ten.clone());
+            let n = scope_notifications_for_user(
+                all_notifs,
+                role,
+                user_id,
+                linked,
+                &[],
+                own_staff_name.as_deref(),
+            );
             (d3, d4, d5, d6, d7, all_bookings, d9, d10, d12_all, d13, d14, d15_own, vec![], n)
         }
         "tech" => {
@@ -620,10 +746,7 @@ pub async fn bootstrap(
             let d4 = fetch_all(state.col_d4()).await?;
             let d6 = fetch_all(state.col_d6()).await?;
             let d9 = fetch_all(state.col_d9()).await?;
-            let n: Vec<NotificationItem> = all_notifs
-                .into_iter()
-                .filter(|x| x.actor.contains("kỹ thuật"))
-                .collect();
+            let n = scope_notifications_for_user(all_notifs, role, user_id, linked, &[], None);
             (d3, d4, vec![], d6, vec![], vec![], d9, vec![], d12_all, vec![], vec![], vec![], vec![], n)
         }
         "driver" => {
@@ -643,10 +766,18 @@ pub async fn bootstrap(
                 .into_iter()
                 .filter(|h| h.ma_tai_xe == linked)
                 .collect();
-            let n: Vec<NotificationItem> = all_notifs
-                .into_iter()
-                .filter(|x| x.actor.contains("Tài xế"))
-                .collect();
+            let mut owned_codes = Vec::new();
+            if !linked.is_empty() {
+                owned_codes.push(linked.to_string());
+            }
+            owned_codes.extend(d8.iter().map(|b| b.ma_dat_xe.clone()));
+            owned_codes.extend(d9.iter().map(|h| h.ma_hd.clone()));
+            owned_codes.extend(
+                d5.iter()
+                    .filter(|v| !v.so_thong_bao_phat.is_empty())
+                    .map(|v| v.so_thong_bao_phat.clone()),
+            );
+            let n = scope_notifications_for_user(all_notifs, role, user_id, linked, &owned_codes, None);
             (vec![], d4, d5, d6, vec![], d8, d9, vec![], d12_all, vec![], vec![], vec![], vec![], n)
         }
         "customer" => {
@@ -679,10 +810,20 @@ pub async fn bootstrap(
                 .into_iter()
                 .filter(|v| v.ma_kh == linked)
                 .collect();
-            let n: Vec<NotificationItem> = all_notifs
-                .into_iter()
-                .filter(|x| x.actor.contains("Khách hàng"))
-                .collect();
+            let mut owned_codes = Vec::new();
+            if !linked.is_empty() {
+                owned_codes.push(linked.to_string());
+            }
+            owned_codes.extend(d8.iter().map(|b| b.ma_dat_xe.clone()));
+            owned_codes.extend(d9.iter().map(|h| h.ma_hd.clone()));
+            owned_codes.extend(d10.iter().map(|i| i.ma_hoa_don.clone()));
+            owned_codes.extend(d13.iter().map(|v| v.ma_voucher.clone()));
+            owned_codes.extend(
+                d5.iter()
+                    .filter(|v| !v.so_thong_bao_phat.is_empty())
+                    .map(|v| v.so_thong_bao_phat.clone()),
+            );
+            let n = scope_notifications_for_user(all_notifs, role, user_id, linked, &owned_codes, None);
             (vec![], d4, d5, vec![], vec![], d8, d9, d10, d12_all, d13, vec![], vec![], vec![], n)
         }
         _ => (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]),
@@ -1288,7 +1429,7 @@ pub async fn record_fine(
             drv_label = drv.ho_ten.clone();
             let next_pt = std::cmp::max(0, drv.diem_uy_tin - diem_tru);
             let _ = state.col_d12().update_one(doc! { "maTaiXe": &drv.ma_tai_xe }, doc! { "$set": { "diemUyTin": next_pt } }).await;
-            push_notif(&state, "Tài xế", &format!("Thông báo phạt nguội ({tb_clean})"), &format!("Tài xế {drv_label} · Hợp đồng {}: trừ {diem_tru} điểm (Tự nộp CSGT). Còn {next_pt} điểm.", contract.ma_hd)).await;
+            push_notif_to(&state, "Tài xế", "driver", &contract.ma_tai_xe, &format!("Thông báo phạt nguội ({tb_clean})"), &format!("Tài xế {drv_label} · Hợp đồng {}: trừ {diem_tru} điểm (Tự nộp CSGT). Còn {next_pt} điểm.", contract.ma_hd)).await;
         }
         return Ok(Json(json!({
             "ok": true,
@@ -1321,7 +1462,7 @@ pub async fn record_fine(
         let next_pt = std::cmp::max(0, cus.diem_uy_tin - diem_tru);
         let next_st = if next_pt == 0 { "Cấm thuê" } else { "Bình thường" };
         let _ = state.col_d4().update_one(doc! { "maKH": &cus.ma_kh }, doc! { "$set": { "diemUyTin": next_pt, "trangThai": next_st } }).await;
-        push_notif(&state, "Khách hàng", &format!("Thông báo phạt nguội ({tb_clean})"), &format!("Khách hàng {cus_label} · Hợp đồng {}: trừ {diem_tru} điểm (Tự nộp CSGT). Còn {next_pt} điểm ({next_st}).", contract.ma_hd)).await;
+        push_notif_to(&state, "Khách hàng", "customer", &contract.ma_kh, &format!("Thông báo phạt nguội ({tb_clean})"), &format!("Khách hàng {cus_label} · Hợp đồng {}: trừ {diem_tru} điểm (Tự nộp CSGT). Còn {next_pt} điểm ({next_st}).", contract.ma_hd)).await;
     }
 
     Ok(Json(json!({
@@ -1488,7 +1629,7 @@ pub async fn assign_driver(
         .map(|c| c.bien_so)
         .unwrap_or_else(|| bk.ma_xe.clone());
 
-    push_notif(&state, "Tài xế", &format!("Lịch chạy mới ({plate})"), &format!("Tài xế {}: đón khách {cus_name} tại {}.", drv.ho_ten, bk.diem_don)).await;
+    push_notif_to(&state, "Tài xế", "driver", &drv.ma_tai_xe, &format!("Lịch chạy mới ({plate})"), &format!("Tài xế {}: đón khách {cus_name} tại {}.", drv.ho_ten, bk.diem_don)).await;
     Ok(Json(json!({ "ok": true, "message": format!("Đã gửi lịch chạy xe {plate} (khách {cus_name}) đến tài xế {}.", drv.ho_ten) })))
 }
 
@@ -1552,8 +1693,8 @@ pub async fn driver_respond(
             .await
             .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         crate::contracts::refresh_booking(&state,&req.ma_dat_xe).await?;
-        push_notif(&state, "Khách hàng", &format!("Đã có tài xế nhận chuyến {plate}"), &format!("Tài xế {drv_name} ({}) sẽ đón {cus_name} tại {}.", drv.as_ref().map(|d| d.sdt.as_str()).unwrap_or(""), bk.diem_don)).await;
-        push_notif(&state, "Nhân viên quầy", &format!("Tài xế {drv_name} đã nhận chuyến"), &format!("Chuyến {plate} đón {cus_name} đã được xác nhận.")).await;
+        push_notif_to(&state, "Khách hàng", "customer", &bk.ma_kh, &format!("Đã có tài xế nhận chuyến {plate}"), &format!("Tài xế {drv_name} ({}) sẽ đón {cus_name} tại {}.", drv.as_ref().map(|d| d.sdt.as_str()).unwrap_or(""), bk.diem_don)).await;
+        push_notif_to(&state, "Nhân viên quầy", "staff", "", &format!("Tài xế {drv_name} đã nhận chuyến"), &format!("Chuyến {plate} đón {cus_name} đã được xác nhận.")).await;
         return Ok(Json(json!({ "ok": true, "message": format!("Tài xế {drv_name} đã nhận chuyến xe {plate} (khách {cus_name}).") })));
     }
 
@@ -1563,7 +1704,7 @@ pub async fn driver_respond(
         .await
         .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     crate::contracts::refresh_booking(&state,&req.ma_dat_xe).await?;
-    push_notif(&state, "Nhân viên quầy", &format!("Tài xế {drv_name} từ chối chuyến {plate}"), &format!("Chuyến khách {cus_name} bị từ chối ({}). Cần phân công lại.", req.li_do_tu_choi)).await;
+    push_notif_to(&state, "Nhân viên quầy", "staff", "", &format!("Tài xế {drv_name} từ chối chuyến {plate}"), &format!("Chuyến khách {cus_name} bị từ chối ({}). Cần phân công lại.", req.li_do_tu_choi)).await;
     Ok(Json(json!({ "ok": true, "message": format!("Đã ghi nhận từ chối và trả chuyến {plate} về hàng chờ.") })))
 }
 
@@ -1748,7 +1889,7 @@ pub async fn assign_shift(
             .await
             .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     }
-    push_notif(&state, "Nhân viên quầy", &format!("Lịch ca làm {}", req.ngay_lam), &format!("{}: {} – {}.", nv.ho_ten, req.gio_vao_quy_dinh, req.gio_ra_quy_dinh)).await;
+    push_notif_to(&state, "Nhân viên quầy", "staff", &req.ma_nv, &format!("Lịch ca làm {}", req.ngay_lam), &format!("{}: {} – {}.", nv.ho_ten, req.gio_vao_quy_dinh, req.gio_ra_quy_dinh)).await;
     Ok(Json(json!({ "ok": true, "message": format!("Đã phân ca cho {} ngày {} ({}–{}).", nv.ho_ten, req.ngay_lam, req.gio_vao_quy_dinh, req.gio_ra_quy_dinh) })))
 }
 
@@ -1831,7 +1972,7 @@ pub async fn record_attendance(
                 danh_gia_li_do: "".into(),
             };
             state.col_d15().insert_one(&rec).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            push_notif(&state, "Quản lí", &format!("Nhân viên đi trễ: {}", nv.ho_ten), &format!("Ngày {}: vào {} (QĐ {}), trễ {} phút.", req.ngay_lam, req.gio_thuc_te, shift.gio_vao_quy_dinh, so_phut_tre)).await;
+            push_notif_to(&state, "Quản lí", "manager", "", &format!("Nhân viên đi trễ: {}", nv.ho_ten), &format!("Ngày {}: vào {} (QĐ {}), trễ {} phút.", req.ngay_lam, req.gio_thuc_te, shift.gio_vao_quy_dinh, so_phut_tre)).await;
             return Ok(Json(json!({ "ok": true, "late": true, "soPhutTre": so_phut_tre, "message": format!("Đã ghi Giờ vào ca (Đi trễ {so_phut_tre} phút) và báo Quản lí.") })));
         }
     }
@@ -1879,7 +2020,7 @@ pub async fn resolve_lateness(
             )
             .await
             .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        push_notif(&state, "Nhân viên quầy", &format!("Xử lí đi trễ {}: Được miễn", rec.ngay_lam), &format!("{nv_name} được miễn do có lí do chính đáng.")).await;
+        push_notif_to(&state, "Nhân viên quầy", "staff", &rec.ma_nv, &format!("Xử lí đi trễ {}: Được miễn", rec.ngay_lam), &format!("{nv_name} được miễn do có lí do chính đáng.")).await;
         return Ok(Json(json!({ "ok": true, "hinhThuc": "Được miễn", "message": format!("Đã ghi nhận Được miễn cho {nv_name}.") })));
     }
 
@@ -1899,7 +2040,7 @@ pub async fn resolve_lateness(
         )
         .await
         .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    push_notif(&state, "Nhân viên quầy", &format!("Xử lí đi trễ lần {lan_thu}: {hinh_thuc}"), &format!("{nv_name} ngày {}: {hinh_thuc}.", rec.ngay_lam)).await;
+    push_notif_to(&state, "Nhân viên quầy", "staff", &rec.ma_nv, &format!("Xử lí đi trễ lần {lan_thu}: {hinh_thuc}"), &format!("{nv_name} ngày {}: {hinh_thuc}.", rec.ngay_lam)).await;
     Ok(Json(json!({ "ok": true, "lanThu": lan_thu, "hinhThuc": hinh_thuc, "message": format!("Lần {lan_thu} không có lí do chính đáng → {hinh_thuc}.") })))
 }
 
@@ -2244,9 +2385,9 @@ pub async fn cancel_booking_customer(
     crate::contracts::close_booking(&state, &bk, "Đã hủy", false).await?;
 
     if !bk.ma_tai_xe.is_empty() {
-        push_notif(&state, "Tài xế", &format!("Hủy chuyến {}", bk.ma_dat_xe), &format!("Khách hàng hủy muộn: {}", req.li_do_huy)).await;
+        push_notif_to(&state, "Tài xế", "driver", &bk.ma_tai_xe, &format!("Hủy chuyến {}", bk.ma_dat_xe), &format!("Khách hàng hủy muộn: {}", req.li_do_huy)).await;
     }
-    push_notif(&state, "Khách hàng", &format!("Đã hủy phiếu {} (Mất cọc)", bk.ma_dat_xe), &format!("Hủy muộn không đạt mốc 24h nên mất cọc {}₫.", bk.tien_coc)).await;
+    push_notif_to(&state, "Khách hàng", "customer", &bk.ma_kh, &format!("Đã hủy phiếu {} (Mất cọc)", bk.ma_dat_xe), &format!("Hủy muộn không đạt mốc 24h nên mất cọc {}₫.", bk.tien_coc)).await;
     Ok(Json(json!({ "ok": true, "early": false, "trangThai": "Đã hủy", "message": format!("Đã hủy muộn {} (mất cọc {}₫).", bk.ma_dat_xe, bk.tien_coc) })))
 }
 
@@ -2288,7 +2429,7 @@ async fn exec_refund(
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     // A request is not proof of a bank refund. Never invent a transfer reference.
     crate::contracts::close_booking(state, bk, "Chờ hoàn cọc", true).await?;
-    push_notif(state, "Nhân viên quầy", &format!("Yêu cầu hoàn cọc {}", bk.ma_dat_xe), reason).await;
+    push_notif_to(state, "Nhân viên quầy", "staff", "", &format!("Yêu cầu hoàn cọc {}", bk.ma_dat_xe), reason).await;
     Ok(Json(json!({ "ok": true, "early": true, "trangThai": "Chờ hoàn cọc", "paymentMode": "manual_bank_transfer",
         "message": "Đã ghi nhận yêu cầu hoàn cọc. Nhân viên phải chuyển tiền hoàn thực tế và đối soát; hệ thống chưa chuyển hoặc xác nhận hoàn tiền tự động." })))
 }
@@ -2563,7 +2704,7 @@ pub async fn return_car(
             trang_thai: "Đang mở".into(),
         };
         state.col_d3().insert_one(&bt).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        push_notif(&state, "Bộ phận kỹ thuật", &format!("Phiếu bảo trì hư hỏng {ma_bt}"), &format!("Xe {plate}: {clean_dmg}")).await;
+        push_notif_to(&state, "Bộ phận kỹ thuật", "tech", "", &format!("Phiếu bảo trì hư hỏng {ma_bt}"), &format!("Xe {plate}: {clean_dmg}")).await;
     }
 
     if hd.hinh_thuc_thue == "Tự lái" {
@@ -2597,7 +2738,7 @@ pub async fn return_car(
                 let next_pt = std::cmp::max(0, cus.diem_uy_tin - penalty);
                 let next_st = if next_pt == 0 { "Cấm thuê" } else { "Bình thường" };
                 let _ = state.col_d4().update_one(doc! { "maKH": &cus.ma_kh }, doc! { "$set": { "diemUyTin": next_pt, "trangThai": next_st } }).await;
-                push_notif(&state, "Khách hàng", &format!("Thông báo vi phạm HĐ {}", hd.ma_hd), &format!("Trừ {penalty} điểm uy tín. Điểm còn {next_pt}.")).await;
+                push_notif_to(&state, "Khách hàng", "customer", &hd.ma_kh, &format!("Thông báo vi phạm HĐ {}", hd.ma_hd), &format!("Trừ {penalty} điểm uy tín. Điểm còn {next_pt}.")).await;
             } else {
                 let next_pt = std::cmp::min(100, cus.diem_uy_tin + 5);
                 let _ = state.col_d4().update_one(doc! { "maKH": &cus.ma_kh }, doc! { "$set": { "diemUyTin": next_pt } }).await;
@@ -2734,7 +2875,7 @@ async fn issue_invoice_rec(
     if let Err(e) = result { let _ = session.abort_transaction().await; return Err(e); }
     session.commit_transaction().await
         .map_err(|_| err_resp(StatusCode::SERVICE_UNAVAILABLE, "Chưa xác định kết quả ghi nhận tiền mặt. Kiểm tra hóa đơn trước khi thao tác lại."))?;
-    push_notif(state, "Khách hàng", &format!("Hóa đơn thanh toán {ma_hoa_don}"), &format!("HĐ {}: đã thanh toán {}₫ ({method}).", bill.ma_hd, bill.so_tien_phai_tra)).await;
+    push_notif_to(state, "Khách hàng", "customer", &bill.ma_kh, &format!("Hóa đơn thanh toán {ma_hoa_don}"), &format!("HĐ {}: đã thanh toán {}₫ ({method}).", bill.ma_hd, bill.so_tien_phai_tra)).await;
     Ok(inv)
 }
 
@@ -3130,7 +3271,7 @@ async fn execute_batch(state: &AppState, job: &str) -> Result<Json<Value>, (Stat
                     state.col_d3().insert_one(&ticket).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
                     all_bt.push(ticket);
                     state.col_d2().update_one(doc! { "maXe": &car.ma_xe }, doc! { "$set": { "trangThai": "Đang bảo trì" } }).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-                    push_notif(&state, "Bộ phận kỹ thuật", &format!("Bảo trì định kỳ {ma_bt}"), &format!("Xe {}: {desc}", car.bien_so)).await;
+                    push_notif_to(&state, "Bộ phận kỹ thuật", "tech", "", &format!("Bảo trì định kỳ {ma_bt}"), &format!("Xe {}: {desc}", car.bien_so)).await;
                     created.push(ma_bt);
                 }
             }
@@ -3146,7 +3287,7 @@ async fn execute_batch(state: &AppState, job: &str) -> Result<Json<Value>, (Stat
                 let new_tier = if cus.trang_thai == "Cấm thuê" { "Thường" } else if sum12m >= 10_000_000 { "VIP" } else { "Thường" };
                 if new_tier != cus.hang_kh {
                     state.col_d4().update_one(doc! { "maKH": &cus.ma_kh }, doc! { "$set": { "hangKH": new_tier } }).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-                    push_notif(&state, "Khách hàng", &format!("Đổi hạng thành viên: {}", new_tier), &format!("{} ({}) đạt chi tiêu 12 tháng {}₫.", cus.ho_ten, cus.ma_kh, sum12m)).await;
+                    push_notif_to(&state, "Khách hàng", "customer", &cus.ma_kh, &format!("Đổi hạng thành viên: {}", new_tier), &format!("{} ({}) đạt chi tiêu 12 tháng {}₫.", cus.ho_ten, cus.ma_kh, sum12m)).await;
                     changed += 1;
                 }
             }
@@ -3172,7 +3313,7 @@ async fn execute_batch(state: &AppState, job: &str) -> Result<Json<Value>, (Stat
                     };
                     state.col_d13().insert_one(&rec).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
                     vouchers.push(rec);
-                    push_notif(&state, "Khách hàng", &format!("Tặng Voucher VIP {code}"), &format!("Giảm 10% tiền thuê cho {}, hạn {expiry}.", cus.ho_ten)).await;
+                    push_notif_to(&state, "Khách hàng", "customer", &cus.ma_kh, &format!("Tặng Voucher VIP {code}"), &format!("Giảm 10% tiền thuê cho {}, hạn {expiry}.", cus.ho_ten)).await;
                     issued += 1;
                 }
             }
@@ -3191,9 +3332,9 @@ async fn execute_batch(state: &AppState, job: &str) -> Result<Json<Value>, (Stat
                 if now_ms <= p_ms + h24 { continue; }
                 if bk.hinh_thuc_thue == "Có tài xế" && bk.trang_thai_phan_cong != "Đã nhận" { continue; }
                 state.col_d8().update_one(doc! { "maDatXe": &bk.ma_dat_xe }, doc! { "$set": { "trangThai": "Quá hạn", "thoiDiemHuyQuaHan": now_iso_local() } }).await.map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-                push_notif(&state, "Khách hàng", &format!("Phiếu {} quá hạn nhận xe", bk.ma_dat_xe), &format!("Quá 24h không nhận xe — mất cọc {}₫.", bk.tien_coc)).await;
+                push_notif_to(&state, "Khách hàng", "customer", &bk.ma_kh, &format!("Phiếu {} quá hạn nhận xe", bk.ma_dat_xe), &format!("Quá 24h không nhận xe — mất cọc {}₫.", bk.tien_coc)).await;
                 if !bk.ma_tai_xe.is_empty() {
-                    push_notif(&state, "Tài xế", &format!("Hủy chuyến quá hạn {}", bk.ma_dat_xe), "Khách không nhận xe quá 24 giờ.").await;
+                    push_notif_to(&state, "Tài xế", "driver", &bk.ma_tai_xe, &format!("Hủy chuyến quá hạn {}", bk.ma_dat_xe), "Khách không nhận xe quá 24 giờ.").await;
                 }
                 count += 1;
             }
@@ -3207,16 +3348,63 @@ pub async fn mark_notifications_read(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let claims = require_roles(&auth, &["customer", "staff", "tech", "driver", "manager"])?;
-    let filter = match claims.role.as_str() {
-        "customer" => doc! { "actor": { "$regex": "Khách hàng" } },
-        "staff" => doc! { "actor": { "$regex": "Nhân viên" } },
-        "tech" => doc! { "actor": { "$regex": "kỹ thuật" } },
-        "driver" => doc! { "actor": { "$regex": "Tài xế" } },
-        "manager" => doc! { "actor": { "$regex": "Quản lí" } },
-        _ => doc! {},
-    };
-    state.col_notifications().update_many(filter, doc! { "$set": { "read": true } }).await.ok();
+    let claims = require_roles(&auth, &["customer", "staff", "tech", "driver", "manager", "admin"])?;
+    let all_notifs = fetch_all(state.col_notifications()).await?;
+    let role = claims.role.as_str();
+    let linked = claims.linked_entity_id.as_str();
+    let mut owned_codes = Vec::new();
+    let mut own_staff_name: Option<String> = None;
+
+    if role == "customer" && !linked.is_empty() {
+        owned_codes.push(linked.to_string());
+        if let Ok(rows) = fetch_all(state.col_d8()).await {
+            owned_codes.extend(rows.into_iter().filter(|b| b.ma_kh == linked).map(|b| b.ma_dat_xe));
+        }
+        if let Ok(rows) = fetch_all(state.col_d9()).await {
+            owned_codes.extend(rows.into_iter().filter(|h| h.ma_kh == linked).map(|h| h.ma_hd));
+        }
+        if let Ok(rows) = fetch_all(state.col_d10()).await {
+            owned_codes.extend(rows.into_iter().filter(|i| i.ma_kh == linked).map(|i| i.ma_hoa_don));
+        }
+        if let Ok(rows) = fetch_all(state.col_d13()).await {
+            owned_codes.extend(rows.into_iter().filter(|v| v.ma_kh == linked).map(|v| v.ma_voucher));
+        }
+    } else if role == "driver" && !linked.is_empty() {
+        owned_codes.push(linked.to_string());
+        if let Ok(rows) = fetch_all(state.col_d8()).await {
+            owned_codes.extend(rows.into_iter().filter(|b| b.ma_tai_xe == linked).map(|b| b.ma_dat_xe));
+        }
+        if let Ok(rows) = fetch_all(state.col_d9()).await {
+            owned_codes.extend(rows.into_iter().filter(|h| h.ma_tai_xe == linked).map(|h| h.ma_hd));
+        }
+    } else if role == "staff" && !linked.is_empty() {
+        if let Ok(Some(nv)) = state.col_d6().find_one(doc! { "maNV": linked }).await {
+            own_staff_name = Some(nv.ho_ten);
+        }
+    }
+
+    let visible_ids: Vec<String> = scope_notifications_for_user(
+        all_notifs,
+        role,
+        &claims.sub,
+        linked,
+        &owned_codes,
+        own_staff_name.as_deref(),
+    )
+    .into_iter()
+    .map(|n| n.id)
+    .collect();
+
+    if !visible_ids.is_empty() {
+        state
+            .col_notifications()
+            .update_many(
+                doc! { "id": { "$in": visible_ids } },
+                doc! { "$addToSet": { "readBy": &claims.sub } },
+            )
+            .await
+            .ok();
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -3456,5 +3644,102 @@ mod business_tests {
         assert_eq!(round_up_hours("2026-11-30T08:00", "2026-11-30T08:01"), 1);
         assert_eq!(round_up_days("2026-11-29T08:00", "2026-11-29T08:01"), 1);
         assert!(!intervals_overlap("2026-11-29T08:00", "2026-11-30T08:00", "2026-11-30T08:00", "2026-12-01T08:00"));
+    }
+
+    #[test]
+    fn notifications_are_strictly_isolated_per_account_and_role() {
+        let fixtures = vec![
+            NotificationItem {
+                id: "NT01".into(),
+                actor: "Nhân viên quầy".into(),
+                target_role: "staff".into(),
+                target_entity_id: "".into(),
+                read_by: vec!["USR04".into()],
+                title: "Yêu cầu phân công tài xế".into(),
+                detail: "Chuyến mới chờ phân công.".into(),
+                created_at: "2026-12-01T08:00".into(),
+                read: false,
+            },
+            NotificationItem {
+                id: "NT02".into(),
+                actor: "Tài xế".into(),
+                target_role: "driver".into(),
+                target_entity_id: "TX01".into(),
+                read_by: vec![],
+                title: "Lịch chạy mới".into(),
+                detail: "Đón khách tại Quận 1.".into(),
+                created_at: "2026-12-01T08:05".into(),
+                read: false,
+            },
+            NotificationItem {
+                id: "NT10".into(),
+                actor: "Khách hàng".into(),
+                target_role: "customer".into(),
+                target_entity_id: "KH01".into(),
+                read_by: vec![],
+                title: "Hóa đơn INV192".into(),
+                detail: "Đã thanh toán hợp đồng HD192.".into(),
+                created_at: "2026-12-01T09:00".into(),
+                read: false,
+            },
+            NotificationItem {
+                id: "NT11".into(),
+                actor: "Khách hàng".into(),
+                target_role: "customer".into(),
+                target_entity_id: "KH02".into(),
+                read_by: vec![],
+                title: "Tặng Voucher VIP-KH02".into(),
+                detail: "Ưu đãi riêng cho KH02.".into(),
+                created_at: "2026-12-01T09:10".into(),
+                read: false,
+            },
+            NotificationItem {
+                id: "NT12".into(),
+                actor: "Nhân viên quầy".into(),
+                target_role: "staff".into(),
+                target_entity_id: "NV02".into(),
+                read_by: vec![],
+                title: "Xử lí đi trễ lần 1".into(),
+                detail: "Cảnh báo đi trễ.".into(),
+                created_at: "2026-12-01T09:20".into(),
+                read: false,
+            },
+            NotificationItem {
+                id: "NT13".into(),
+                actor: "Khách hàng".into(),
+                target_role: "".into(),
+                target_entity_id: "".into(),
+                read_by: vec![],
+                title: "Hóa đơn thanh toán INV999".into(),
+                detail: "HĐ HD999 đã thanh toán.".into(),
+                created_at: "2026-11-28T09:00".into(),
+                read: false,
+            },
+        ];
+
+        let kh01 = scope_notifications_for_user(fixtures.clone(), "customer", "USR11", "KH01", &["KH01".into(), "HD192".into()], None);
+        assert_eq!(kh01.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), vec!["NT10"]);
+
+        let kh02 = scope_notifications_for_user(fixtures.clone(), "customer", "USR12", "KH02", &["KH02".into()], None);
+        assert_eq!(kh02.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), vec!["NT11"]);
+
+        let tx01 = scope_notifications_for_user(fixtures.clone(), "driver", "USR07", "TX01", &["TX01".into()], None);
+        assert_eq!(tx01.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), vec!["NT02"]);
+        let tx02 = scope_notifications_for_user(fixtures.clone(), "driver", "USR08", "TX02", &["TX02".into()], None);
+        assert!(tx02.is_empty());
+
+        let nv01 = scope_notifications_for_user(fixtures.clone(), "staff", "USR04", "NV01", &[], Some("Hoàng Gia Hân"));
+        assert_eq!(nv01.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), vec!["NT01"]);
+        assert!(nv01[0].read);
+
+        let nv02 = scope_notifications_for_user(fixtures.clone(), "staff", "USR05", "NV02", &[], Some("Phan Tấn Phát"));
+        assert_eq!(nv02.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), vec!["NT01", "NT12"]);
+        assert!(!nv02[0].read);
+
+        let admin = scope_notifications_for_user(fixtures.clone(), "admin", "USR01", "", &[], None);
+        assert!(admin.is_empty());
+
+        let guest = scope_notifications_for_user(fixtures, "guest", "", "", &[], None);
+        assert!(guest.is_empty());
     }
 }

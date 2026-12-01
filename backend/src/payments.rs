@@ -204,11 +204,32 @@ pub async fn get(State(state): State<AppState>,auth: AuthUser,Path(id): Path<Str
 }
 pub async fn pending(State(state): State<AppState>,auth: AuthUser) -> Result<Json<Value>,ApiError> {
     require_roles(&auth,&["staff","manager"])?;
-    expire_unpaid(&state).await?;
+    let has_expired = state.col_payments()
+        .find_one(doc!{"kind":"deposit","status":"awaiting_transfer","expiresAt":{"$lte":now()}})
+        .await.map_err(db_error)?.is_some();
+    if has_expired {
+        expire_unpaid(&state).await?;
+    }
     let rows=state.col_payments().find(doc!{"status":{"$in":["awaiting_transfer","awaiting_review"]}})
         .sort(doc!{"createdAt":-1}).limit(200).await.map_err(db_error)?
         .try_collect::<Vec<_>>().await.map_err(db_error)?;
-    Ok(Json(json!({"ok":true,"payments":rows,"paymentConfig":config()})))
+    let summary_rows: Vec<Value> = rows.into_iter().map(|p| json!({
+        "id": p.id,
+        "kind": p.kind,
+        "referenceId": p.reference_id,
+        "customerId": p.customer_id,
+        "customerName": p.customer_name,
+        "carName": p.car_name,
+        "licensePlate": p.license_plate,
+        "rentalStart": p.rental_start,
+        "rentalEnd": p.rental_end,
+        "amount": p.amount,
+        "status": p.status,
+        "createdAt": p.created_at,
+        "submittedAt": p.submitted_at,
+        "expiresAt": p.expires_at
+    })).collect();
+    Ok(Json(json!({"ok":true,"payments":summary_rows,"paymentConfig":config()})))
 }
 pub async fn mine(State(state):State<AppState>,auth:AuthUser)->Result<Json<Value>,ApiError>{
     let claims=require_roles(&auth,&["customer"])?;
@@ -227,6 +248,7 @@ pub async fn submitted(State(state): State<AppState>,auth: AuthUser,Path(id): Pa
     if p.status=="confirmed" || p.status=="awaiting_review" {return Ok(payment_response(p,claims));}
     if p.status!="awaiting_transfer" {return Err(error(StatusCode::CONFLICT,"Yêu cầu đã đóng. Nếu đã chuyển tiền, liên hệ nhân viên kèm mã đơn để đối soát."));}
     state.col_payments().update_one(doc!{"id":&id,"status":"awaiting_transfer"},doc!{"$set":{"status":"awaiting_review","submittedAt":now()}}).await.map_err(db_error)?;
+    crate::handlers::push_notif_to(&state, "Nhân viên quầy", "staff", "", &format!("Yêu cầu đối soát {}", p.reference_id), &format!("Khách hàng {} vừa báo đã chuyển khoản {}₫ ({}).", p.customer_name, p.amount, p.transfer_content)).await;
     Ok(payment_response(read_payment(&state,&id,claims).await?,claims))
 }
 #[derive(Deserialize)]
@@ -248,6 +270,7 @@ pub async fn reject(State(state):State<AppState>,auth:AuthUser,Path(id):Path<Str
         doc!{"$set":{"status":"awaiting_transfer","reviewNote":reason,"reviewedBy":&claims.sub,"expiresAt":expires}})
         .await.map_err(db_error)?;
     if r.modified_count!=1 {return Err(error(StatusCode::CONFLICT,"Yêu cầu vừa được xử lý, hãy tải lại."));}
+    crate::handlers::push_notif_to(&state, "Khách hàng", "customer", &p.customer_id, &format!("Cần kiểm tra lại thanh toán {}", p.reference_id), reason).await;
     Ok(payment_response(read_payment(&state,&id,claims).await?,claims))
 }
 pub async fn confirm(State(state): State<AppState>,auth: AuthUser,Path(id): Path<String>,Json(req): Json<ConfirmRequest>) -> Result<Json<Value>,ApiError> {
@@ -270,6 +293,7 @@ pub async fn confirm(State(state): State<AppState>,auth: AuthUser,Path(id): Path
     // Unknown commit results are not reported as success. A repeated call reads the
     // confirmed request and is safe when the same bank reference was already used.
     session.commit_transaction().await.map_err(db_error)?;
+    crate::handlers::push_notif_to(&state, "Khách hàng", "customer", &p.customer_id, &format!("Đã xác nhận chuyển khoản {}", p.reference_id), &format!("Cửa hàng đã đối soát thành công khoản chuyển {}₫.", p.amount)).await;
     Ok(payment_response(read_payment(&state,&id,claims).await?,claims))
 }
 async fn confirm_in_transaction(state:&AppState,claims:&Claims,p:&PaymentRequest,bank_ref:&str,session:&mut ClientSession)->Result<(),ApiError>{

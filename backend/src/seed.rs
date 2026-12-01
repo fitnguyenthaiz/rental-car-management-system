@@ -1294,10 +1294,10 @@ async fn seed_data(state: &AppState, password_hashes: [String; 17]) -> Result<()
     state.col_testimonials().insert_many(testimonials).await.map_err(|e| e.to_string())?;
 
     let notifications = vec![
-        NotificationItem { id: "NT01".into(), actor: "Nhân viên quầy".into(), title: "Yêu cầu phân công tài xế".into(), detail: "Khách hàng Võ Thị Mỹ Duyên đặt Kia Carnival Signature (51K-966.66) có tài xế đang chờ phân công.".into(), created_at: dt_offset(0, 8, 35), read: false },
-        NotificationItem { id: "NT02".into(), actor: "Tài xế".into(), title: "Lịch chạy chờ xác nhận".into(), detail: "Tài xế Nguyễn Văn Hùng vui lòng xác nhận Nhận hoặc Từ chối chuyến đón Trần Thị Thu Hà bằng Mitsubishi Xpander Cross (51H-441.23).".into(), created_at: dt_offset(0, 8, 40), read: false },
-        NotificationItem { id: "NT03".into(), actor: "Quản lí".into(), title: "Cảnh báo đi trễ: Phan Tấn Phát".into(), detail: "Vào ca lúc 07:52 (quy định 07:30) — Trễ 22 phút, chờ quản lý đánh giá.".into(), created_at: dt_offset(0, 7, 55), read: false },
-        NotificationItem { id: "NT04".into(), actor: "Bộ phận kỹ thuật".into(), title: "2 phiếu bảo trì đang mở".into(), detail: "VinFast VF8 Eco (51K-889.03) và Mazda 3 Luxury 1.5 (51K-719.05) đang chờ kỹ thuật cập nhật kết quả.".into(), created_at: dt_offset(-1, 16, 0), read: false },
+        NotificationItem { id: "NT01".into(), actor: "Nhân viên quầy".into(), target_role: "staff".into(), target_entity_id: "".into(), read_by: vec![], title: "Yêu cầu phân công tài xế".into(), detail: "Khách hàng Võ Thị Mỹ Duyên đặt Kia Carnival Signature (51K-966.66) có tài xế đang chờ phân công.".into(), created_at: dt_offset(0, 8, 35), read: false },
+        NotificationItem { id: "NT02".into(), actor: "Tài xế".into(), target_role: "driver".into(), target_entity_id: "TX01".into(), read_by: vec![], title: "Lịch chạy chờ xác nhận".into(), detail: "Tài xế Nguyễn Văn Hùng vui lòng xác nhận Nhận hoặc Từ chối chuyến đón Trần Thị Thu Hà bằng Mitsubishi Xpander Cross (51H-441.23).".into(), created_at: dt_offset(0, 8, 40), read: false },
+        NotificationItem { id: "NT03".into(), actor: "Quản lí".into(), target_role: "manager".into(), target_entity_id: "".into(), read_by: vec![], title: "Cảnh báo đi trễ: Phan Tấn Phát".into(), detail: "Vào ca lúc 07:52 (quy định 07:30) — Trễ 22 phút, chờ quản lý đánh giá.".into(), created_at: dt_offset(0, 7, 55), read: false },
+        NotificationItem { id: "NT04".into(), actor: "Bộ phận kỹ thuật".into(), target_role: "tech".into(), target_entity_id: "".into(), read_by: vec![], title: "2 phiếu bảo trì đang mở".into(), detail: "VinFast VF8 Eco (51K-889.03) và Mazda 3 Luxury 1.5 (51K-719.05) đang chờ kỹ thuật cập nhật kết quả.".into(), created_at: dt_offset(-1, 16, 0), read: false },
     ];
     state.col_notifications().insert_many(notifications).await.map_err(|e| e.to_string())?;
 

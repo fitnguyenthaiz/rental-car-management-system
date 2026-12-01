@@ -416,6 +416,12 @@ impl From<&UserAccount> for PublicUser {
 pub struct NotificationItem {
     pub id: String,
     pub actor: String,
+    #[serde(default)]
+    pub target_role: String,
+    #[serde(default)]
+    pub target_entity_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_by: Vec<String>,
     pub title: String,
     pub detail: String,
     pub created_at: String,

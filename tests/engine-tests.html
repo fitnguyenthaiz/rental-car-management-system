@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>AutoFlow Rental - Automated Business Engine Tests</title>
+  <style>
+    body {
+      font-family: monospace;
+      background: #111827;
+      color: #f9fafb;
+      padding: 20px;
+    }
+
+    .pass {
+      color: #34d399;
+    }
+
+    .fail {
+      color: #f87171;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>AutoFlow Rental Engine Tests (Process 1.1 – 7.3)</h1>
+  <pre id="test-log"></pre>
+  <pre id="test-summary">Running...</pre>
+
+  <script type="module">
+    import { createInitialSeedData } from "../js/seed-data.js";
+    import * as E from "../js/engine.js";
+
+    const results = [];
+    function assert(name, cond, detail = "") {
+      results.push({ name, passed: Boolean(cond), detail });
+    }
+
+    const futureIso = (days, h = 9) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      d.setHours(h, 0, 0, 0);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:00`;
+    };
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 1. Process 1.1 Car add + delete guard on rented car
+    {
+      const s = createInitialSeedData();
+      const addOk = E.process11_upsertOrDeleteCar(s, { bienSo: "51K-999.99", maLoaiXe: "LX01", soKm: 100, mucNhienLieu: 90 });
+      assert("1.1 Add car assigns Sẵn sàng", addOk.ok && s.D2_xe.some((x) => x.bienSo === "51K-999.99" && x.trangThai === "Sẵn sàng"));
+      const delRented = E.process11_upsertOrDeleteCar(s, { action: "delete", maXe: "XE04" });
+      assert("1.1 Cannot delete Đang thuê car", !delRented.ok);
+    }
+
+    // 2. Process 1.2 Deposit <= 90% of daily rate
+    {
+      const s = createInitialSeedData();
+      const fail90 = E.process12_upsertOrDeleteCarType(s, {
+        tenLoaiXe: "Test Exceed",
+        nhienLieu: "Xăng",
+        giaThueNgay: 1000000,
+        phuPhiQuaGio: 50000,
+        phuPhiThieuNhienLieu: 50000,
+        phiTaiXeNgay: 400000,
+        tienCoc: 950000,
+      });
+      assert("1.2 Rejects deposit > 90% daily price", !fail90.ok);
+    }
+
+    // 3. Process 1.4.1 batch & 1.4.2 completion
+    {
+      const s = createInitialSeedData();
+      const b = E.process141_batchPeriodicMaintenance(s);
+      assert("1.4.1 Batch creates periodic tickets for due Sẵn sàng cars", b.ok && b.count >= 2);
+      const comp = E.process142_completeMaintenance(s, { maPhieuBT: "BT05", ngayHoanThanh: today, chiPhi: 500000, noiDungDaLam: "OK" });
+      const xe09 = s.D2_xe.find((x) => x.maXe === "XE09");
+      assert("1.4.2 Completing maintenance restores Sẵn sàng", comp.ok && xe09.trangThai === "Sẵn sàng");
+    }
+
+    // 4. Process 2.1 Customer unique CCCD & init 100pts
+    {
+      const s = createInitialSeedData();
+      const dup = E.process21_upsertCustomer(s, { hoTen: "A", ngaySinh: "1995-01-01", sdt: "0999888777", email: "a@b.c", soCCCD: "079094001234" });
+      assert("2.1 Rejects duplicate CCCD", !dup.ok);
+      const ok = E.process21_upsertCustomer(s, { hoTen: "New User", ngaySinh: "1995-01-01", sdt: "0999888777", email: "a@b.c", soCCCD: "079099999999" });
+      const created = s.D4_khachHang.find((k) => k.maKH === ok.maKH);
+      assert("2.1 Creates new customer with 100 pts Thường", ok.ok && created.diemUyTin === 100 && created.hangKH === "Thường");
+    }
+
+    // 5. Process 2.3.1 -> 3.4.1 routing + dedup + 2.3.2 banned at 0
+    {
+      const s = createInitialSeedData();
+      const drvFine = E.process231_recordViolationOrFine(s, {
+        source: "fine",
+        maHD: "HD203",
+        soThongBaoPhat: "CSGT-TEST-1",
+        soTien: 1500000,
+        thoiDiemViPham: futureIso(-1),
+        noiViPham: "Q1",
+        loiViPham: "Vượt đèn",
+        coQuan: "CSGT",
+      });
+      assert("2.3.1 Routes with-driver fine to 3.4.1 driver trust", drvFine.ok && drvFine.target === "Tài xế" && s.D12_taiXe.find((d) => d.maTaiXe === "TX01").diemUyTin === 75);
+      const dupFine = E.process231_recordViolationOrFine(s, {
+        source: "fine",
+        maHD: "HD203",
+        soThongBaoPhat: "CSGT-TEST-1",
+        soTien: 1500000,
+        thoiDiemViPham: futureIso(-1),
+        noiViPham: "Q1",
+        loiViPham: "Vượt đèn",
+        coQuan: "CSGT",
+      });
+      assert("3.4.1 Blocks duplicate soThongBaoPhat", !dupFine.ok);
+      E.process232_updateCustomerTrust(s, { maKH: "KH04", delta: 20, viPhamInfo: { loaiViPham: "Phạt nguội", maHD: "HD1", diemTru: 20 } });
+      const kh04 = s.D4_khachHang.find((k) => k.maKH === "KH04");
+      assert("2.3.2 Customer banned (Cấm thuê) when trust <= 0", kh04.diemUyTin === 0 && kh04.trangThai === "Cấm thuê");
+    }
+
+    // 6. Process 2.4 & 2.5 VIP tier & voucher
+    {
+      const s = createInitialSeedData();
+      const tRes = E.process24_batchEvaluateTiers(s);
+      const kh02 = s.D4_khachHang.find((k) => k.maKH === "KH02");
+      assert("2.4 Upgrades KH02 (>= 10M 12m spend) to VIP", tRes.ok && kh02.hangKH === "VIP");
+      const vRes = E.process25_batchIssueVipVouchers(s);
+      assert("2.5 Issues 10% vouchers to VIP non-banned customers", vRes.count >= 3);
+    }
+
+    // 7. Process 3.2.1, 3.2.2, 3.3 driver pay multipliers (1.0 / 0.8 / 0.5)
+    {
+      const s = createInitialSeedData();
+      const assignLow = E.process321_assignDriver(s, { maDatXe: "DX102", maTaiXe: "TX04" });
+      assert("3.2.1 Rejects 0-point driver", !assignLow.ok);
+      const assignOk = E.process321_assignDriver(s, { maDatXe: "DX102", maTaiXe: "TX02" });
+      const decl = E.process322_driverRespond(s, { maDatXe: "DX102", maTaiXe: "TX02", traLoi: "Từ chối" });
+      assert("3.2.1 + 3.2.2 Assign & Decline resets to Chưa phân công", assignOk.ok && decl.ok && s.D8_phieuDatXe.find((b) => b.maDatXe === "DX102").trangThaiPhanCong === "Chưa phân công");
+      const pay = E.process33_calculateDriverPay(s, {});
+      const r1 = pay.rows.find((r) => r.maTaiXe === "TX01");
+      const r2 = pay.rows.find((r) => r.maTaiXe === "TX02");
+      const r3 = pay.rows.find((r) => r.maTaiXe === "TX03");
+      assert("3.3 Driver multipliers 1.0 / 0.8 / 0.5 exact", r1.heSo === 1.0 && r2.heSo === 0.8 && r3.heSo === 0.5);
+    }
+
+    // 8. Process 4.2 -> 4.5 Attendance & Lateness discipline (Exempt, 1 Warning, 2 Reprimand, 3 Terminate)
+    {
+      const s = createInitialSeedData();
+      const att = E.process42_recordAttendance(s, { maNV: "NV01", ngayLam: today, loaiChamCong: "vao", gioThucTe: "08:15" });
+      assert("4.2 Records late check-in when > shift start", att.ok && att.late && att.soPhutTre === 15);
+      const ex = E.process45_resolveLateness(s, { maDiTre: "DT03", danhGiaLiDo: "Có lí do chính đáng" });
+      assert("4.5 Exempts justified lateness", ex.ok && ex.hinhThuc === "Được miễn");
+      const r2 = E.process45_resolveLateness(s, { maDiTre: "DT02", danhGiaLiDo: "Không có lí do chính đáng" });
+      assert("4.5 Second unexcused lateness gives Khiển trách", r2.ok && r2.lanThu === 2 && r2.hinhThuc === "Khiển trách");
+      const newLateId = s.D15_diTre.find((d) => d.maNV === "NV01" && d.trangThai === "Chưa xử lí").maDiTre;
+      const r3 = E.process45_resolveLateness(s, { maDiTre: newLateId, danhGiaLiDo: "Không có lí do chính đáng" });
+      assert("4.5 Third unexcused lateness gives Buộc thôi việc", r3.ok && r3.lanThu === 3 && r3.hinhThuc === "Buộc thôi việc");
+    }
+
+    // 9. Process 5.1.1 -> 5.1.5 -> 5.1.7 Trust surcharges, conflict auto-refund, 5.1.6 early/late cancel, 5.1.8 overdue
+    {
+      const s = createInitialSeedData();
+      const banned = E.process511_validateBooking(s, { maKH: "KH05", maLoaiXe: "LX01", hinhThucThue: "Tự lái", thoiGianNhan: futureIso(5), thoiGianTraDuKien: futureIso(6) });
+      assert("5.1.1 Rejects Cấm thuê customer", !banned.ok);
+      const noGplx = E.process511_validateBooking(s, { maKH: "KH06", maLoaiXe: "LX01", hinhThucThue: "Tự lái", thoiGianNhan: futureIso(5), thoiGianTraDuKien: futureIso(6) });
+      assert("5.1.1 Rejects Tự lái without GPLX", !noGplx.ok);
+      const sur20 = E.process511_validateBooking(s, { maKH: "KH03", maLoaiXe: "LX01", hinhThucThue: "Tự lái", thoiGianNhan: futureIso(5), thoiGianTraDuKien: futureIso(6) });
+      const sur50 = E.process511_validateBooking(s, { maKH: "KH04", maLoaiXe: "LX01", hinhThucThue: "Tự lái", thoiGianNhan: futureIso(5), thoiGianTraDuKien: futureIso(6) });
+      assert("5.1.1 Assigns 20% & 50% surcharges for <50 & <20 trust", sur20.validated.tiLePhuThu === 0.2 && sur50.validated.tiLePhuThu === 0.5);
+
+      const conflictRes = E.process514_515_submitBookingAndDeposit(s, {
+        maKH: "KH01",
+        maLoaiXe: "LX04",
+        hinhThucThue: "Tự lái",
+        thoiGianNhan: futureIso(10),
+        thoiGianTraDuKien: futureIso(12),
+        maVoucher: "VIP-KH01-A1",
+        simulateConflict: true,
+        refundGatewaySuccess: true,
+      });
+      const vKeep = s.D13_voucher.find((v) => v.maVoucher === "VIP-KH01-A1");
+      assert("5.1.5->5.1.7 Auto-refunds & preserves voucher on race conflict", !conflictRes.ok && conflictRes.conflicted && vKeep.trangThai === "Chưa dùng");
+
+      const earlyCancel = E.process516_customerCancelBooking(s, { maDatXe: "DX101", maKH: "KH01" });
+      assert("5.1.6 Early cancellation refunds deposit (Đã hoàn cọc)", earlyCancel.ok && earlyCancel.early && earlyCancel.trangThai === "Đã hoàn cọc");
+
+      const overdueRes = E.process518_batchOverdueBookings(s);
+      const dx104 = s.D8_phieuDatXe.find((b) => b.maDatXe === "DX104");
+      const dx105 = s.D8_phieuDatXe.find((b) => b.maDatXe === "DX105");
+      assert("5.1.8 Marks DX104 Quá hạn but skips unassigned driver DX105", overdueRes.ok && dx104.trangThai === "Quá hạn" && dx105.trangThai === "Đã xác nhận");
+    }
+
+    // 10. Process 5.2.1 -> 5.2.2 -> 5.3.1-5.3.3 -> 5.4.1 -> 5.4.3 End-to-End Contract Lifecycle + Damage + Reports 7.1-7.3
+    {
+      const s = createInitialSeedData();
+      const hdRes = E.process521_createContract(s, { maDatXe: "DX106", xacNhanGiayTo: false });
+      assert("5.2.1 Creates with-driver contract when TX Đã nhận", hdRes.ok);
+      const retRes = E.process531_532_533_returnCarAndComputeBill(s, {
+        maHD: "HD202",
+        thoiGianTra: futureIso(1, 11),
+        kmLucTra: 35900,
+        mucNhienLieuLucTra: 80,
+        moTaHuHong: "Móp cửa sau",
+        chiPhiHuHongUocTinh: 900000,
+      });
+      const xe04 = s.D2_xe.find((x) => x.maXe === "XE04");
+      assert("5.3.1->1.4.1 Damaged return triggers Đang bảo trì ticket & bill", retRes.ok && xe04.trangThai === "Đang bảo trì" && retRes.bangTinhTien.phuPhiHuHong === 900000);
+      const cashRes = E.process541_payCash(s, { maHD: "HD202", soTienDaThu: retRes.bangTinhTien.soTienPhaiTra });
+      assert("5.4.1->5.4.3 Cash payment issues invoice & marks Đã thanh toán", cashRes.ok && s.D9_hopDongThue.find((h) => h.maHD === "HD202").trangThai === "Đã thanh toán");
+      const rev = E.process71_revenueReport(s, { fromDate: "2020-01-01", toDate: "2030-01-01" });
+      const util = E.process72_utilizationReport(s, { fromDate: "2026-01-01", toDate: "2026-12-31" });
+      const maint = E.process73_maintenanceReport(s, { fromDate: "2020-01-01", toDate: "2030-01-01" });
+      assert("7.1-7.3 Reports compute revenue, utilization & maintenance", rev.ok && rev.tongDoanhThu > 0 && util.ok && util.rows.length === 14 && maint.ok && maint.tongChiPhi > 0);
+    }
+
+    const passed = results.filter((r) => r.passed).length;
+    const failed = results.filter((r) => !r.passed).length;
+    document.getElementById("test-log").innerHTML = results
+      .map((r) => `<div class="${r.passed ? "pass" : "fail"}">[${r.passed ? "PASS" : "FAIL"}] ${r.name} ${r.detail}</div>`)
+      .join("");
+    document.getElementById("test-summary").textContent = JSON.stringify({ total: results.length, passed, failed });
+  </script>
+</body>
+
+</html>
