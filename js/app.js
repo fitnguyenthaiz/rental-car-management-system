@@ -31,7 +31,6 @@ const paymentOpsState = {
 
 let sceneModulePromise = null;
 const sceneMounts = { hero: null, parking: null };
-let parkingVisibilityObserver = null;
 const staticScenePreference = window.matchMedia?.("(prefers-reduced-motion: reduce), (hover: none) and (pointer: coarse)");
 const sceneConnection = window.navigator?.connection;
 let lastCtxForParking = null;
@@ -630,10 +629,6 @@ function loadSceneModule() {
 }
 
 function stopScene(kind) {
-  if (kind === "parking" && parkingVisibilityObserver) {
-    parkingVisibilityObserver.disconnect();
-    parkingVisibilityObserver = null;
-  }
   const mount = sceneMounts[kind];
   sceneMounts[kind] = null;
   if (!mount) return;
@@ -688,16 +683,6 @@ function syncHero3DBreakpoint() {
   startScene("hero", canvas, "mountHero3DScene", { pausedRef: uiState.heroPausedRef });
 }
 
-function mountParkingSceneNow(canvas, state, ctx) {
-  if (sceneMounts.parking?.canvas === canvas) return;
-  startScene("parking", canvas, "mountParking50D3Scene", {
-    cars: state.D2_xe || [],
-    sucChua: state.D11_baiDo?.sucChua || 50,
-    selectedBayRef: uiState.selectedBayRef,
-    onSelectBay: (bay) => ctx.setSelectedBay(bay),
-  });
-}
-
 function syncParking3DBreakpoint(state, ctx) {
   const canvas = document.getElementById("parking-50-canvas");
   const use3D = canRender3D();
@@ -707,28 +692,12 @@ function syncParking3DBreakpoint(state, ctx) {
     return;
   }
   if (sceneMounts.parking?.canvas === canvas) return;
-
-  const rect = canvas.getBoundingClientRect();
-  const nearViewport = rect.top < window.innerHeight + 400 && rect.bottom > -400;
-  if (nearViewport || typeof IntersectionObserver === "undefined") {
-    mountParkingSceneNow(canvas, state, ctx);
-    return;
-  }
-
-  parkingVisibilityObserver?.disconnect();
-  parkingVisibilityObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        parkingVisibilityObserver?.disconnect();
-        parkingVisibilityObserver = null;
-        if (canvas.isConnected && canRender3D()) {
-          mountParkingSceneNow(canvas, state, ctx);
-        }
-      }
-    },
-    { rootMargin: "400px 0px" },
-  );
-  parkingVisibilityObserver.observe(canvas);
+  startScene("parking", canvas, "mountParking50D3Scene", {
+    cars: state.D2_xe || [],
+    sucChua: state.D11_baiDo?.sucChua || 50,
+    selectedBayRef: uiState.selectedBayRef,
+    onSelectBay: (bay) => ctx.setSelectedBay(bay),
+  });
 }
 
 function sync3DBreakpoints() {
